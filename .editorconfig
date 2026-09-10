@@ -1,0 +1,33 @@
+# Fichier racine : les IDE (VS, Rider, VS Code) et `dotnet format` s'arrêtent
+# de chercher un autre .editorconfig plus haut dans l'arborescence.
+root = true
+
+# Règles appliquées à tous les fichiers de code C#
+[*.cs]
+
+# --- Mise en forme générale du fichier ---
+indent_style = space          # espaces plutôt que tabulations
+indent_size = 4                # 4 espaces par niveau d'indentation (convention C#)
+end_of_line = lf                # fins de ligne Unix (\n) -> évite les diffs Git parasites
+                                 # entre ton IDE (souvent Windows) et le conteneur Docker/CI (Linux)
+charset = utf-8-bom             # encodage historique des fichiers C# sous Visual Studio
+trim_trailing_whitespace = true # supprime les espaces en fin de ligne à la sauvegarde
+insert_final_newline = true     # chaque fichier se termine par une ligne vide (convention POSIX)
+
+# --- Convention de nommage : toute interface doit commencer par "I" ---
+# Exemple concret : ITacheRepository, IRecompenseRepository
+dotnet_naming_rule.interfaces_start_with_i.symbols = interface
+dotnet_naming_rule.interfaces_start_with_i.style = begins_with_i
+dotnet_naming_rule.interfaces_start_with_i.severity = warning   # averti dans l'IDE si non respecté, sans bloquer la compilation
+
+dotnet_naming_symbols.interface.applicable_kinds = interface
+dotnet_naming_style.begins_with_i.required_prefix = I
+dotnet_naming_style.begins_with_i.capitalization = pascal_case  # ex: ITacheRepository, pas Itacherepository
+
+# --- Style d'écriture du code ---
+csharp_style_var_when_type_is_apparent = true:suggestion
+# Suggère `var tache = new Tache();` plutôt que `Tache tache = new Tache();`
+# quand le type est déjà évident à la lecture
+
+csharp_space_after_keywords_in_control_flow_statements = true
+# Impose un espace après if/for/while : "if (x)" plutôt que "if(x)"
