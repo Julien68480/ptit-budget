@@ -1,0 +1,7 @@
+# Évite de copier dans le contexte de build des dossiers volumineux/inutiles
+# (binaires déjà compilés localement, historique Git...).
+**/bin/
+**/obj/
+.git/
+.vs/
+.idea/

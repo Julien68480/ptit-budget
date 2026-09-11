@@ -1,0 +1,28 @@
+# Override TEST.
+# Mongo : tmpfs -> base totalement vierge à chaque lancement. Le jeu de données
+# initial (cf. jeux de test documentés : données initiales / actions / résultats
+# attendus) est inséré par ton programme d'automatisation des tests lui-même,
+# pas ici.
+# Api : construite avec le Dockerfile "normal" (celui utilisé en prod), pas
+# Dockerfile.dev -> tu testes un build proche de ce qui tournera réellement,
+# pas un mode développement avec rechargement à chaud.
+
+services:
+  mongo:
+    tmpfs:
+      - /data/db
+    # Pas de "ports" : si ton programme de test tourne dans un conteneur sur ce
+    # même réseau Docker (ex. dans le stage TESTS de ta pipeline GitLab), il
+    # joint Mongo via "mongo:27017", sans avoir besoin d'un port exposé.
+    # Si tu préfères lancer tes tests directement depuis ta machine (hors
+    # conteneur) pendant que tu les écris, décommente :
+    # ports:
+    #   - "${MONGO_PORT}:27017"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Testing
+      ASPNETCORE_URLS: http://0.0.0.0:8080

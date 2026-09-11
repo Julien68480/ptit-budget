@@ -1,0 +1,41 @@
+# Override DEV.
+# Mongo : connexion possible depuis ta machine (Compass...), données conservées
+# entre deux lancements pendant que tu développes.
+# Api : construite avec Dockerfile.dev (SDK + dotnet watch) et ton code monté
+# en direct (bind mount) pour voir tes modifs sans rebuild à chaque fois.
+
+services:
+  mongo:
+    restart: unless-stopped
+    ports:
+      - "${MONGO_PORT}:27017"
+    volumes:
+      - mongo_dev:/data/db
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    volumes:
+      - .:/src                # bind mount : ton code local remplace celui copié au build
+      # Sans ces lignes, les bin/ et obj/ déjà compilés sur ta machine (par ton IDE,
+      # en dehors de Docker) écraseraient ceux du conteneur et perturberaient
+      # dotnet watch. Un point de montage plus précis prend le dessus sur le
+      # bind mount général ci-dessus : ces volumes "anonymes" restent internes
+      # au conteneur, isolés de ton dossier local.
+      - /src/Domain/bin
+      - /src/Domain/obj
+      - /src/Application/bin
+      - /src/Application/obj
+      - /src/Infrastructure/bin
+      - /src/Infrastructure/obj
+      - /src/Api/bin
+      - /src/Api/obj
+    ports:
+      - "${API_PORT}:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://0.0.0.0:8080
+
+volumes:
+  mongo_dev:

@@ -1,12 +1,23 @@
+# Configuration COMMUNE à dev / test / prod.
+# Ne contient que ce qui ne change jamais d'un environnement à l'autre :
+# l'image Mongo, les NOMS des variables (les valeurs viennent du .env chargé),
+# et le lien entre l'API et Mongo (l'API doit toujours attendre Mongo et
+# lui parler via le nom du service "mongo", jamais "localhost").
+#
+# Tout ce qui change réellement selon l'environnement (build, ports, volumes,
+# politique de redémarrage) est défini dans les fichiers d'override :
+# docker-compose.dev.yml / docker-compose.test.yml / docker-compose.prod.yml
+
 services:
   mongo:
     image: mongo:8.0
-    ports:
-      - "${MONGO_PORT}:27017"
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_USERNAME}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
-    volumes:
-      - mongo_data:/data/db
-volumes:
-  mongo_data:
+
+  api:
+    depends_on:
+      - mongo
+    environment:
+      # authSource=admin : l'utilisateur créé par MONGO_INITDB_ROOT_* vit dans la base "admin"
+      MONGODB_URI: mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@mongo:27017/${MONGO_DB_NAME}?authSource=admin

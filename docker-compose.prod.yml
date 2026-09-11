@@ -1,0 +1,26 @@
+# Override PROD.
+# Mongo : conteneurisé (contrainte non négociable du fil rouge : "Docker
+# obligatoire pour le backend + MongoDB, 2 services" -> pas de Mongo Atlas ici),
+# volume dédié et isolé, jamais de port exposé vers l'extérieur.
+# Api : build de production (Dockerfile multi-stage, image minimale sans SDK).
+
+services:
+  mongo:
+    restart: always
+    volumes:
+      - mongo_prod:/data/db
+    # Volontairement pas de "ports" : Mongo reste invisible depuis l'extérieur du conteneur.
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: always
+    ports:
+      - "${API_PORT}:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://0.0.0.0:8080
+
+volumes:
+  mongo_prod:

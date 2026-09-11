@@ -1,0 +1,25 @@
+# Image de DEV uniquement : garde le SDK complet (nécessaire pour
+# "dotnet watch") et ne publie rien. Le code réellement exécuté vient du
+# bind mount défini dans docker-compose.dev.yml ("volumes: - .:/src"),
+# pas de la copie faite ici au build.
+
+FROM mcr.microsoft.com/dotnet/sdk:8.0
+WORKDIR /src
+
+COPY Domain/Domain.csproj Domain/
+COPY Application/Application.csproj Application/
+COPY Infrastructure/Infrastructure.csproj Infrastructure/
+COPY Api/Api.csproj Api/
+
+RUN dotnet restore Api/Api.csproj
+
+# Cette copie ne sert qu'à avoir une image utilisable si jamais tu la lances
+# sans le bind mount. En pratique, dès que le volume est monté, ton dossier
+# local prend le dessus.
+COPY . .
+
+WORKDIR /src/Api
+
+# dotnet watch surveille les fichiers .cs et recompile/redémarre l'appli
+# automatiquement à chaque sauvegarde -- c'est ce qui évite le rebuild manuel.
+CMD ["dotnet", "watch", "run", "--no-launch-profile", "--urls", "http://0.0.0.0:8080"]
