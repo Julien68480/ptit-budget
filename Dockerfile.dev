@@ -12,6 +12,7 @@ COPY Infrastructure/Infrastructure.csproj Infrastructure/
 COPY Api/Api.csproj Api/
 
 RUN dotnet restore Api/Api.csproj
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 
 # Cette copie ne sert qu'à avoir une image utilisable si jamais tu la lances
 # sans le bind mount. En pratique, dès que le volume est monté, ton dossier

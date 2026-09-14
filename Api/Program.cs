@@ -4,6 +4,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+builder.Services.AddHealthChecks(); // Ajout du service de vérification de l'état de santé
 
 var app = builder.Build();
 
@@ -15,10 +16,11 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseHealthChecks("/health"); // Ajout du point de terminaison pour la vérification de l'état de santé
 
 var summaries = new[]
 {
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
+    "Froid", "Brabra", "Chichi", "PasCool", "milieux", "Pasfroid", "Baba", "ChaudPatatte", "Sweltering", "Scorching"
 };
 
 app.MapGet("/weatherforecast", () =>
@@ -33,7 +35,7 @@ app.MapGet("/weatherforecast", () =>
         .ToArray();
     return forecast;
 })
-.WithName("GetWeatherForecast")
+.WithName("COUCOU")
 .WithOpenApi();
 
 app.Run();
