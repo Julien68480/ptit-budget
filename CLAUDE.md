@@ -92,7 +92,9 @@ Reward {
 
 ## 5. Architecture du dépôt
 
-Clean Architecture, .NET 8, 4 projets référencés par `PtitBudget.sln` :
+### Backend (.NET)
+
+Clean Architecture, .NET 8, 4 projets référencés par `PtitBudget.sln`, à la racine du dépôt. C'est déjà l'équivalent d'une architecture hexagonale : `Domain` = cœur métier, `Application` = use cases/ports, `Infrastructure` + `Api` = adapters (sortie et entrée).
 
 | Projet | Rôle |
 | --- | --- |
@@ -100,6 +102,20 @@ Clean Architecture, .NET 8, 4 projets référencés par `PtitBudget.sln` :
 | `Application/` | Cas d'usage / orchestration (dépend de Domain) |
 | `Infrastructure/` | Implémentations techniques — pour l'instant : connexion MongoDB (`DependencyInjection.cs`, lit `MONGODB_URI`) |
 | `Api/` | Point d'entrée ASP.NET Core (minimal API), Swagger, health checks |
+
+### Mobile (React Native) — à créer
+
+Stack et tooling totalement différents du backend .NET : isolé dans un dossier `mobile/` à la racine du dépôt (même dépôt Git, un seul remote), pour ne pas mélanger la `.sln` et le tooling Metro/npm.
+
+```
+mobile/
+├── src/
+│   ├── domain/      # logique métier côté client si besoin (hexagonale légère)
+│   ├── ports/        # interfaces vers l'API backend
+│   └── adapters/     # appels HTTP, stockage local (SQLite/AsyncStorage)
+```
+
+Convention adoptée le 23/09/2026, pas encore appliquée (dossier `mobile/` inexistant à ce stade — voir section 6).
 
 ## 6. État actuel du dépôt (au 16/09/2026)
 
@@ -109,7 +125,7 @@ Clean Architecture, .NET 8, 4 projets référencés par `PtitBudget.sln` :
 - Dockerisation complète et fonctionnelle : `Dockerfile` (build multi-stage pour test/prod) + `Dockerfile.dev` (SDK + `dotnet watch`), `docker-compose.yml` (base commune) + overrides `dev`/`test`/`prod`, `Makefile` de raccourcis.
 - Aucun projet de tests dans la solution pour l'instant.
 - Aucun pipeline CI/CD trouvé dans le dépôt (pas de `.gitlab-ci.yml`).
-- Aucun dossier frontend / mobile (React Native) présent — dépôt backend uniquement à ce stade.
+- Aucun dossier frontend / mobile (React Native) présent — dépôt backend uniquement à ce stade. Convention de placement (`mobile/`) actée section 5, à créer.
 - `README.md` présent mais vide.
 - Authentification (login, token) pas encore implémentée.
 
