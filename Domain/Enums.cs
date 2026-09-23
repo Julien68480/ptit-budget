@@ -1,0 +1,12 @@
+public enum TypeRecompense
+{
+    Individuelle,
+    Commune
+}
+
+public enum StatutRecompense
+{
+    Disponible,
+    Verrouillee,
+    Desactivee
+}
