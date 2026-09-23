@@ -10,3 +10,10 @@ public enum StatutRecompense
     Verrouillee,
     Desactivee
 }
+
+public enum StatutAchat
+{
+    EnAttenteDeValidation,
+    Validee,
+    Refusee
+}
