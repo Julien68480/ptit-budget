@@ -1,3 +1,5 @@
+﻿namespace Domain;
+
 public static class ServicePrixRecompense
 {
     public static int HaussePrix(int prixActuel, int tauxAugmentation, int prixMax)
