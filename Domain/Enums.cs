@@ -25,3 +25,10 @@ public enum Role
     Enfant,
     Parent
 }
+
+public enum StatutRealisation
+{
+    DeclareeFaite,
+    Validee,
+    Refusee
+}
