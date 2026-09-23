@@ -17,3 +17,9 @@ public enum StatutAchat
     Validee,
     Refusee
 }
+
+public enum Role
+{
+    Enfant,
+    Parent
+}
