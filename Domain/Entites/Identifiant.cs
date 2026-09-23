@@ -1,3 +1,5 @@
+namespace Domain.Entites;
+
 public class Identifiant
 {
     public required string Id { get; set; }
