@@ -5,8 +5,7 @@
 
 # dotenv files
 .env
-# Fichiers d'environnement Docker par environnement (contiennent des secrets réels)
-# -> seuls les .env.<env>.example doivent être commités
+
 .env.dev
 .env.test
 .env.prod
