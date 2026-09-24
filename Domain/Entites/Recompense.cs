@@ -1,3 +1,5 @@
+using Domain;
+
 namespace Domain.Entites;
 
 public class Recompense
@@ -10,6 +12,9 @@ public class Recompense
     public int PrixMax { get; set; }
     public int TauxAugmentation { get; set; }
     public int TauxDiminution { get; set; }
+    public int DelaiInactiviteJours { get; set; } // seuil d'inactivité déclenchant la baisse de prix
+    public FrequenceReinitialisationStock FrequenceReinitialisationStock { get; set; } // Hebdomadaire / Mensuelle / Illimitee
+    public int StockMax { get; set; } // valeur fixe définie par le parent, utilisée pour remettre Stock à niveau à la réinitialisation
 
     // Utilisés uniquement si TypeRecompense == Commune
     public int? Stock { get; set; }

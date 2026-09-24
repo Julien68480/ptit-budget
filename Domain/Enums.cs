@@ -25,3 +25,10 @@ public enum Role
     Enfant,
     Parent
 }
+
+public enum FrequenceReinitialisationStock
+{
+    Hebdomadaire,
+    Mensuelle,
+    Illimitee
+}
