@@ -38,6 +38,8 @@ public static class DependencyInjection
         // du client : elle aussi peut rester Singleton.
         services.AddSingleton(sp => sp.GetRequiredService<IMongoClient>().GetDatabase(databaseName));
 
+        services.AddSingleton<MongoDbContext>();
+
         return services;
     }
 }
