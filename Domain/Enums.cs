@@ -32,3 +32,22 @@ public enum StatutRealisation
     Validee,
     Refusee
 }
+
+public enum TypeTache
+{
+    Individuelle,
+    Commune
+}
+
+public enum StatutTache
+{
+    Disponible,
+    Verrouillee,
+    Desactivee
+}
+
+public enum FrequenceReinitialisationTache
+{
+    Quotidienne,
+    Hebdomadaire
+}
