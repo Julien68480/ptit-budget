@@ -6,7 +6,13 @@ namespace Api.Controllers;
 public class RecompensesController : ControllerBase
 {
     [HttpGet]
-    public IActionResult Lister()
+    public IActionResult ListerRecompensesDisponibles()
+    {
+        return Ok();
+    }
+
+    [HttpPost("{id}/acheter")]
+    public IActionResult Acheter(string id)
     {
         return Ok();
     }
