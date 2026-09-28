@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+
 namespace Api.Controllers;
 
 [ApiController]
@@ -16,5 +17,4 @@ public class RecompensesController : ControllerBase
     {
         return Ok();
     }
-
 }
