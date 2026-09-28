@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Driver;
+using Application.Interfaces;
+using Infrastructure.Repositories;
 
 namespace Infrastructure;
 
@@ -39,6 +41,8 @@ public static class DependencyInjection
         services.AddSingleton(sp => sp.GetRequiredService<IMongoClient>().GetDatabase(databaseName));
 
         services.AddSingleton<MongoDbContext>();
+
+        services.AddScoped<IEnfantRepository, EnfantRepository>();
 
         return services;
     }

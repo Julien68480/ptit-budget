@@ -1,5 +1,7 @@
 using Domain.Entites;
 
+namespace Application.Interfaces;
+
 public interface IEnfantRepository
 {
     Task<Enfant?> ObtenirParId(string id);
