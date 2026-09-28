@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Api.Requetes;
 
 namespace Api.Controllers;
 
@@ -13,7 +14,7 @@ public class RealisationsController : ControllerBase
     }
 
     [HttpPost("{id}/valider")]
-    public IActionResult Valider(string id)
+    public IActionResult Valider(string id, ValidationRealisationRequete? requete)
     {
         return Ok();
     }
