@@ -1,45 +1,13 @@
 namespace Domain;
 
-public enum TypeRecompense
-{
-    Individuelle,
-    Commune
-}
-
-public enum StatutRecompense
-{
-    Disponible,
-    Verrouillee,
-    Desactivee
-}
-
-public enum StatutAchat
-{
-    EnAttenteDeValidation,
-    Validee,
-    Refusee
-}
-
+// ===== Utilisateurs =====
 public enum Role
 {
     Enfant,
     Parent
 }
 
-public enum FrequenceReinitialisationStock
-{
-    Hebdomadaire,
-    Mensuelle,
-    Illimitee
-}
-
-public enum StatutRealisation
-{
-    DeclareeFaite,
-    Validee,
-    Refusee
-}
-
+// ===== Tâches =====
 public enum TypeTache
 {
     Individuelle,
@@ -57,4 +25,39 @@ public enum FrequenceReinitialisationTache
 {
     Quotidienne,
     Hebdomadaire
+}
+
+public enum StatutRealisation
+{
+    DeclareeFaite,
+    Validee,
+    Refusee
+}
+
+// ===== Récompenses =====
+public enum TypeRecompense
+{
+    Individuelle,
+    Commune
+}
+
+public enum StatutRecompense
+{
+    Disponible,
+    Verrouillee,
+    Desactivee
+}
+
+public enum FrequenceReinitialisationStock
+{
+    Hebdomadaire,
+    Mensuelle,
+    Illimitee
+}
+
+public enum StatutAchat
+{
+    EnAttenteDeValidation,
+    Validee,
+    Refusee
 }
