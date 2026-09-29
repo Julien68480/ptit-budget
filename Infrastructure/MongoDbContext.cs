@@ -18,5 +18,4 @@ public class MongoDbContext
     public IMongoCollection<Achat> Achats => _database.GetCollection<Achat>("achats");
     public IMongoCollection<Tache> Taches => _database.GetCollection<Tache>("taches");
     public IMongoCollection<Realisation> Realisations => _database.GetCollection<Realisation>("realisations");
-    public IMongoCollection<Identifiant> Identifiants => _database.GetCollection<Identifiant>("identifiants");
 }
