@@ -1,8 +1,6 @@
 namespace Domain.Entites;
 
-public class Parent
+public class Parent : Utilisateur
 {
-    public required string Id { get; set; }
-    public required string Nom { get; set; }
-    public required string Prenom { get; set; }
+    public override Role Role => Role.Parent;
 }
