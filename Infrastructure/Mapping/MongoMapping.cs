@@ -2,6 +2,7 @@
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Conventions;
+using MongoDB.Bson.Serialization.Serializers;
 
 namespace Infrastructure.Mapping;
 
@@ -71,6 +72,32 @@ public static class MongoMapping
         {
             cm.AutoMap();
             cm.SetDiscriminator("Parent");
+        });
+
+        // --- 3. Collection "taches" : Tache + sous-documents Realisation ---
+
+        // Références vers utilisateurs._id : string en C#, ObjectId en base (même type que la cible,
+        // sinon un filtre sur enfant_id ne trouverait rien).
+        var referenceObjectId = new StringSerializer(BsonType.ObjectId);
+
+        BsonClassMap.RegisterClassMap<Tache>(cm =>
+        {
+            cm.AutoMap();
+            // Seules exceptions snake_case de la page 6, le reste suit la convention camelCase.
+            cm.MapMember(t => t.TypeTache).SetElementName("type_tache");
+            cm.MapMember(t => t.EnfantId).SetElementName("enfant_id").SetSerializer(referenceObjectId);
+            cm.MapMember(t => t.ValeurBase).SetElementName("valeur_base");
+            cm.MapMember(t => t.FrequenceReinitialisation).SetElementName("frequence_reinitialisation");
+            cm.MapMember(t => t.ExecutionMax).SetElementName("execution_max");
+            cm.MapMember(t => t.ExecutionFaite).SetElementName("execution_faite");
+        });
+
+        // Sous-document : son Id n'est PAS généré par le driver à l'insertion,
+        // il doit être renseigné par le code (ObjectId.GenerateNewId().ToString()).
+        BsonClassMap.RegisterClassMap<Realisation>(cm =>
+        {
+            cm.AutoMap();
+            cm.MapMember(r => r.EnfantId).SetElementName("enfant_id").SetSerializer(referenceObjectId);
         });
 
         _dejaConfigure = true;
