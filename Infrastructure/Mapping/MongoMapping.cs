@@ -1,4 +1,6 @@
+﻿using Domain.Entites;
 using MongoDB.Bson;
+using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Conventions;
 
 namespace Infrastructure.Mapping;
@@ -43,7 +45,33 @@ public static class MongoMapping
             conventions,
             type => type.Namespace == "Domain.Entites");
 
-        // --- 2. BsonClassMap ---
+        // --- 2. Collection "utilisateurs" : hiérarchie Utilisateur -> Enfant / Parent ---
+
+        // Champ discriminant "role" (valeur simple "Enfant" / "Parent") au lieu du "_t" par défaut.
+        BsonSerializer.RegisterDiscriminatorConvention(
+            typeof(Utilisateur),
+            new ScalarDiscriminatorConvention("role"));
+
+        BsonClassMap.RegisterClassMap<Utilisateur>(cm =>
+        {
+            cm.AutoMap();
+            // Force l'écriture de "role" même quand on insère via IMongoCollection<Enfant> :
+            // sans ça, le driver l'omet quand type déclaré = type réel.
+            cm.SetDiscriminatorIsRequired(true);
+        });
+
+        // Valeurs de "role" fixées explicitement : renommer une classe C# ne casse pas les données existantes.
+        BsonClassMap.RegisterClassMap<Enfant>(cm =>
+        {
+            cm.AutoMap();
+            cm.SetDiscriminator("Enfant");
+        });
+
+        BsonClassMap.RegisterClassMap<Parent>(cm =>
+        {
+            cm.AutoMap();
+            cm.SetDiscriminator("Parent");
+        });
 
         _dejaConfigure = true;
     }
