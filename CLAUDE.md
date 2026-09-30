@@ -58,46 +58,50 @@ Cas d'erreur :
 
 ## 3. Modèle de données de référence
 
-Source de vérité : page Confluence **6 - BDD**. Résumé des entités C# actuellement implémentées dans `Domain/Entites/` (namespace `Domain.Entites`, enums dans `Domain/Enums.cs`, namespace `Domain`) :
+Source de vérité : page Confluence **6 - BDD** (révision du 28/09/2026). Suite au retour de l'encadrant (ancien schéma à 7 collections jugé trop fragmenté), le schéma est regroupé en **3 collections** : `utilisateurs`, `taches`, `recompenses`. Critère embarquer/référencer : données lues ensemble, volume borné, modifiées atomiquement ensemble → embarqué (MongoDB garantit l'atomicité à l'échelle d'un document).
+
+Résumé des entités C# implémentées dans `Domain/Entites/` (namespace `Domain.Entites`, enums dans `Domain/Enums.cs`, namespace `Domain`) :
 
 ```
-Recompense {
-  Id, Titre, Type (TypeRecompense: Individuelle | Commune),
-  PrixMin, PrixMax, TauxAugmentation, TauxDiminution,
-  DelaiInactiviteJours, FrequenceReinitialisationStock (Hebdomadaire|Mensuelle|Illimitee), StockMax,
-  Stock?, PrixActuel?, Statut? (StatutRecompense: Disponible|Verrouillee|Desactivee)  // uniquement si Commune
-  ParEnfant?: List<EtatRecompenseEnfant>                                              // uniquement si Individuelle
-}
-// Constructeur privé + fabriques statiques CreerCommune()/CreerIndividuelle() :
-// garantit par construction qu'un seul des deux jeux de champs conditionnels est rempli.
-// Setters privés sur les champs conditionnels (protection contre modification incohérente après création).
+// ===== Collection "utilisateurs" =====
+Utilisateur (abstraite) { Id, Pseudo (index unique), Mdp (toujours haché), Nom, Prenom, Role (abstrait) }
+Enfant : Utilisateur { Role => Enfant, Solde }   // Solde modifié uniquement par $inc atomique
+Parent : Utilisateur { Role => Parent }
+// Héritage du diagramme UML conservé côté C#, stocké dans une seule collection avec "role"
+// comme discriminant. L'ancienne classe Identifiant est fusionnée dans Utilisateur.
 
-EtatRecompenseEnfant { EnfantId, Stock, PrixActuel, Statut }  // sous-document, un par enfant
-
-Achat { Id, EnfantId, RecompenseId, DateAchat, PrixPaye (figé), Statut (StatutAchat), UpdatedAt? }
-
+// ===== Collection "taches" =====
 Tache {
   Id, Titre, Description, Statut (StatutTache: Disponible|Verrouillee|Desactivee),
-  Type (TypeTache: Individuelle | Commune), EnfantId? (uniquement si Individuelle),
-  ValeurBase, FrequenceReinitialisation (FrequenceReinitialisationTache: Quotidienne|Hebdomadaire),
-  ExecutionMax, ExecutionFaite (int, défaut 0), UpdatedAt?
+  TypeTache (Individuelle|Commune), EnfantId? (uniquement si Individuelle),
+  ValeurBase, FrequenceReinitialisation (Quotidienne|Hebdomadaire),
+  ExecutionMax, ExecutionFaite (défaut 0),
+  Realisations: List<Realisation>,   // sous-documents embarqués
+  UpdatedAt?                         // synchronisation mobile
 }
-// Même patron que Recompense : constructeur privé + fabriques CreerCommune()/CreerIndividuelle().
-// ExecutionFaite reste avec un setter public (incrémenté par du code externe à chaque validation).
+Realisation { Id, EnfantId, DateDeclaration, Statut (DeclareeFaite|Validee|Refusee), GainTotal? }
+// GainTotal = snapshot figé à la validation (ValeurBase + bonus libre).
+// Chaque déclaration (y compris après un refus) ajoute un nouveau sous-document, jamais d'écrasement.
 
-Realisation { Id, EnfantId, TacheId, DateDeclaration, Statut (StatutRealisation), GainTotal? (rempli à la validation, ValeurBase + bonus libre), UpdatedAt? }
-
-Enfant { Id, Nom, Prenom, Solde }
-Parent { Id, Nom, Prenom }
-// Pas d'héritage Utilisateur -> Enfant/Parent en C#, malgré le diagramme UML :
-// décision actée en page 6 (MongoDB n'a pas de notion d'héritage entre collections).
-
-Identifiant { Id, Pseudo, Mdp, Role (enum Enfant|Parent), UtilisateurId }
-// Référence vers Enfant ou Parent selon Role. Mdp doit stocker un hash (BCrypt/Argon2), jamais en clair —
-// point de vigilance pour la couche Infrastructure au moment de l'implémenter (pas encore fait).
+// ===== Collection "recompenses" =====
+Recompense {
+  Id, Titre, TypeRecompense (Individuelle|Commune),
+  PrixMin, PrixMax, TauxAugmentation, TauxDiminution, DelaiInactiviteJours,
+  FrequenceReinitialisationStock (Hebdomadaire|Mensuelle|Illimitee), StockMax,
+  Stock?, PrixActuel?, Statut? (Disponible|Verrouillee|Desactivee)   // uniquement si Commune
+  ParEnfant?: List<EtatRecompenseEnfant>                              // uniquement si Individuelle
+  Achats: List<Achat>,               // sous-documents embarqués, pour les deux types
+  UpdatedAt?                         // synchronisation mobile
+}
+EtatRecompenseEnfant { EnfantId, Stock, PrixActuel, Statut }   // un par enfant
+Achat { Id, EnfantId, DateAchat, PrixPaye (snapshot figé à l'achat), Statut (EnAttenteDeValidation|Validee|Refusee) }
 ```
 
-**Mapping MongoDB** : page 6 documente les noms de champs *snake_case/camelCase mélangés, assumé* (`enfant_id`, `prix_actuel`, mais `dateAchat`, `prixPaye`). Décision : mapping via `[BsonElement("nom_mongo")]` explicite sur chaque propriété (pas de convention globale automatique) — **pas encore fait**, à faire au moment du repository.
+Les fabriques `CreerCommune()`/`CreerIndividuelle()` et les constructeurs privés ont été retirés (commit `06536ba`) : entités en setters publics avec valeurs par défaut, pour simplifier la désérialisation MongoDB.
+
+**Mapping MongoDB** : les noms de champs en base suivent la page 6, *snake_case/camelCase mélangés, assumé* (`type_tache`, `enfant_id`, `prix_actuel`, mais `dateDeclaration`, `gainTotal`, `dateAchat`, `prixPaye`, `parEnfant`, `updatedAt`). Décision (30/09/2026) : mapping via **`BsonClassMap` dans `Infrastructure`**, et non via des attributs `[BsonElement]` sur les entités, pour que `Domain` reste sans dépendance au driver MongoDB. Le même mapping configure le discriminant `role`, les enums stockés en texte et les `Id` (`ObjectId` en base ↔ `string` en C#). **Pas encore fait** — voir section 9.
+
+**Opérations atomiques** (détail en page 6) : chaque action conditionnelle est un `findOneAndUpdate` unique ; en cas d'échec, un `findOne` de diagnostic (lecture seule) détermine le code d'erreur. Pas de transaction multi-documents (pas de replica set) : les opérations touchant deux documents (solde + tâche/récompense) sont ordonnées pour que l'étape conditionnelle passe en premier et qu'un échec se corrige par une compensation simple (remboursement).
 
 ## 4. Contraintes techniques imposées
 
@@ -105,7 +109,7 @@ Identifiant { Id, Pseudo, Mdp, Role (enum Enfant|Parent), UtilisateurId }
 - Base de données distante : NoSQL, MongoDB (imposé).
 - Base de données locale mobile : persistance embarquée, SQLite pressenti — **non confirmé**, voir section 9.
 - Application mobile : React Native.
-- Authentification : login (création de compte + connexion), routes sécurisées par token. Structure `Identifiant` posée (section 3), logique non implémentée — prévu étape 9 du fil rouge, pas prioritaire actuellement.
+- Authentification : login (création de compte + connexion), routes sécurisées par token. Champs `Pseudo`/`Mdp` posés sur `Utilisateur` (section 3), logique non implémentée — prévu étape 9 du fil rouge, pas prioritaire actuellement.
 - Conteneurisation : Docker obligatoire pour le backend + MongoDB (2 services). **Fait** (voir section 6).
 - CI/CD : pipeline GitLab, au minimum un stage BUILD ; TESTS et PUBLISH en option. **Pas encore fait**.
 - Tests : tests d'intégration sans mock, un par critère d'acceptation, avec vérification de l'état final de la BDD. **Pas encore commencés** — viendront après le repository + les routes API (une chaîne complète est nécessaire pour qu'un test d'intégration échoue de façon informative plutôt que par absence d'infrastructure).
@@ -120,13 +124,13 @@ Clean Architecture, .NET 8, 5 projets référencés par `PtitBudget.sln`, à la 
 
 | Projet | Rôle | État |
 | --- | --- | --- |
-| `Domain/Entites/` | Entités métier (voir section 3) | **Fait** — les 8 entités des 2 US sont créées |
+| `Domain/Entites/` | Entités métier (voir section 3) | **Fait** — restructurées autour des 3 collections |
 | `Domain/Enums.cs` | Enums métier | **Fait** |
 | `Domain/ServicePrixRecompense.cs` | Logique pure hausse/baisse de prix (fonctions statiques, sans dépendance) | **Fait**, testé en TDD |
 | `Domain.Tests/` | Tests xUnit | **Fait** pour `ServicePrixRecompense` (6 tests : nominal/dépassement/frontière pour hausse et baisse) |
 | `Application/` | Cas d'usage / orchestration, interfaces de repository (ports) | Scaffoldé, pas encore implémenté |
-| `Infrastructure/` | Implémentations techniques — connexion MongoDB (`DependencyInjection.cs`, lit `MONGODB_URI`) | Scaffoldé (packages NuGet DI ajoutés), repository pas encore implémenté — prochaine étape |
-| `Api/` | Point d'entrée ASP.NET Core (minimal API), Swagger, health checks | Pas encore attaqué au-delà du template |
+| `Infrastructure/` | Implémentations techniques — connexion MongoDB (`DependencyInjection.cs`, lit `MONGODB_URI`), `MongoDbContext`, repositories | En cours (branche `FR403-666`) — `MongoDbContext` encore sur l'ancien schéma à 7 collections, à refaire |
+| `Api/` | Point d'entrée ASP.NET Core (controllers), Swagger, health check `/health` | Routes US1/US2 déclarées, corps vides (`return Ok()`) |
 
 ### Mobile (React Native) — à créer
 
@@ -144,14 +148,15 @@ Convention actée, pas encore appliquée (dossier `mobile/` inexistant à ce sta
 
 ## 6. État actuel du dépôt
 
-- `Domain/Entites/` et `Domain/Enums.cs` : les 8 entités des 2 US complètes et conformes à la page 6 - BDD (voir section 3). Fichiers `Class1.cs` template supprimés.
+- `Domain/Entites/` et `Domain/Enums.cs` : entités restructurées autour des 3 collections, conformes à la page 6 - BDD révisée le 28/09 (voir section 3).
 - `ServicePrixRecompense` (hausse/baisse de prix) implémentée en TDD complet, 6 tests xUnit tous verts.
-- `Infrastructure` ne fait pour l'instant que brancher Mongo (`IMongoClient` / `IMongoDatabase` en singleton) sur l'injection de dépendances — pas de repository métier encore écrit.
-- `Api` n'expose que l'endpoint de démo `/weatherforecast` (template par défaut) et `/health`.
+- `Infrastructure` (branche `FR403-666-repository-mongodb`) : Mongo branché sur le DI (`IMongoClient` / `IMongoDatabase` en singleton), `MongoDbContext` et `EnfantRepository` (lecture, création, débit conditionnel atomique, crédit) écrits mais **encore sur l'ancien schéma** (collections `enfants`, `parents`, `achats`, `realisations`) — à aligner sur les 3 collections.
+- `Application` : interface `IEnfantRepository` uniquement, aucun cas d'usage.
+- `Api` : controllers `Taches`, `Realisations`, `Recompenses`, `Achats` avec les routes des 2 US, corps vides. `Program.cs` enregistre l'Infrastructure et expose `/health` (utilisé par le healthcheck Docker).
 - Dockerisation complète et fonctionnelle : `Dockerfile` (build multi-stage pour test/prod) + `Dockerfile.dev` (SDK + `dotnet watch`), `docker-compose.yml` (base commune) + overrides `dev`/`test`/`prod`, `Makefile` de raccourcis.
 - Aucun pipeline CI/CD trouvé dans le dépôt (pas de `.gitlab-ci.yml`).
 - Aucun dossier frontend / mobile (React Native) présent — dépôt backend uniquement à ce stade.
-- Authentification (login, token) pas encore implémentée — structure `Identifiant` posée, logique reportée à l'étape 9 du fil rouge.
+- Authentification (login, token) pas encore implémentée — champs `Pseudo`/`Mdp` posés sur `Utilisateur`, logique reportée à l'étape 9 du fil rouge.
 - Backlog Jira (projet FR403) peuplé pour US1 et US2, avec sous-tâches "Création Class X" closes au fur et à mesure de l'avancement ci-dessus.
 
 ## 7. Commandes
@@ -205,7 +210,7 @@ dotnet watch test                            # relance automatique à chaque sau
 
 - Réponses, commentaires de code et messages de commit en français, sauf éléments techniques universellement anglais (noms de variables, statuts d'API type `PENDING`/`VALIDATED`, mots-clés de langage).
 - Style de code C# : voir `.editorconfig` (indentation 4 espaces, interfaces préfixées `I`, encodage utf-8-bom, fins de ligne LF). Propriétés/méthodes en PascalCase.
-- **Une branche par US** (convention confirmée avec les formateurs, remplace l'ancienne convention "une branche par tâche") : `FR403-89-us1-validation-tache`, `FR403-94-us2-delivrance-recompense`. Les sous-tâches Jira sont référencées individuellement dans les messages de commit (`FR403-X: ...`), pas dans le nom de la branche.
+- **Une branche par US** (convention confirmée avec les formateurs, remplace l'ancienne convention "une branche par tâche") : `FR403-89-us1-validation-tache`, `FR403-94-us2-delivrance-recompense`. Un ticket Jira de type Tâche transverse a aussi sa propre branche (ex. `FR403-666-repository-mongodb`). Les sous-tâches Jira ne sont jamais des branches : elles sont référencées individuellement dans les messages de commit (`FR403-X: ...`).
 - Branches de base : `develop` et `main` — seule `main` est présentée en soutenance.
 - Dépôt distant : `ssh://git@git.uha4point0.fr:22222/UHA40/fil-rouge-2026/4.0.3/ptit-budget.git`
 
@@ -214,8 +219,9 @@ dotnet watch test                            # relance automatique à chaque sau
 - SQLite vs AsyncStorage pour la BDD locale mobile — pas encore tranché.
 - Pipeline GitLab CI — pas encore mis en place.
 - Valeurs chiffrées du modèle économique (montants de base des tâches, taux_augmentation / taux_diminution, delai_inactivite_jours, stock_max) — non encore définies, config prévue directement en base pour cette version (pas d'admin CRUD).
-- Mapping `[BsonElement]` explicite champ par champ — décidé mais pas encore implémenté sur les entités (à faire au moment du repository).
-- Repository MongoDB — prochaine étape, structure envisagée : interface (port) côté `Application`, implémentation (adapter) côté `Infrastructure`, injectée via `MongoDbContext` centralisé.
+- Mapping MongoDB via `BsonClassMap` dans `Infrastructure` (noms de champs de la page 6, discriminant `role`, enums en texte, `Id` ObjectId ↔ string) — décidé le 30/09/2026, pas encore implémenté.
+- Repository MongoDB — en cours (branche `FR403-666`) : `MongoDbContext` à refaire sur les 3 collections, `EnfantRepository` à adapter à `utilisateurs`, repositories `taches`/`recompenses` à créer. Interfaces (ports) côté `Application`, implémentations (adapters) côté `Infrastructure`.
+- Points ouverts de la page 6 : index (unique sur `utilisateurs.pseudo`, `taches.realisations.statut`), prix modifié entre lecture et réservation, passage automatique en `Desactivee` (même opération ou seconde étape).
 
 ## 10. Documentation
 
