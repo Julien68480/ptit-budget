@@ -100,6 +100,38 @@ public static class MongoMapping
             cm.MapMember(r => r.EnfantId).SetElementName("enfant_id").SetSerializer(referenceObjectId);
         });
 
+        // --- 4. Collection "recompenses" : Recompense + sous-documents EtatRecompenseEnfant et Achat ---
+
+        BsonClassMap.RegisterClassMap<Recompense>(cm =>
+        {
+            cm.AutoMap();
+            // Seules exceptions snake_case de la page 6, le reste suit la convention camelCase.
+            cm.MapMember(r => r.TypeRecompense).SetElementName("type_recompense");
+            cm.MapMember(r => r.PrixMin).SetElementName("prix_min");
+            cm.MapMember(r => r.PrixMax).SetElementName("prix_max");
+            cm.MapMember(r => r.TauxAugmentation).SetElementName("taux_augmentation");
+            cm.MapMember(r => r.TauxDiminution).SetElementName("taux_diminution");
+            cm.MapMember(r => r.DelaiInactiviteJours).SetElementName("delai_inactivite_jours");
+            cm.MapMember(r => r.FrequenceReinitialisationStock).SetElementName("frequence_reinitialisation_stock");
+            cm.MapMember(r => r.StockMax).SetElementName("stock_max");
+            cm.MapMember(r => r.PrixActuel).SetElementName("prix_actuel");
+        });
+
+        // Sous-document sans Id : identifié par enfant_id (un élément par enfant).
+        BsonClassMap.RegisterClassMap<EtatRecompenseEnfant>(cm =>
+        {
+            cm.AutoMap();
+            cm.MapMember(e => e.EnfantId).SetElementName("enfant_id").SetSerializer(referenceObjectId);
+            cm.MapMember(e => e.PrixActuel).SetElementName("prix_actuel");
+        });
+
+        // Sous-document : comme Realisation, son Id doit être renseigné par le code.
+        BsonClassMap.RegisterClassMap<Achat>(cm =>
+        {
+            cm.AutoMap();
+            cm.MapMember(a => a.EnfantId).SetElementName("enfant_id").SetSerializer(referenceObjectId);
+        });
+
         _dejaConfigure = true;
     }
 }
