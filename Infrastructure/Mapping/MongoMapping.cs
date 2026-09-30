@@ -16,7 +16,9 @@ namespace Infrastructure.Mapping;
 /// </summary>
 public static class MongoMapping
 {
-
+    // Évite un double enregistrement (ex. tests d'intégration qui démarrent
+    // l'API plusieurs fois dans le même processus) : RegisterClassMap lève
+    // une exception si une classe est enregistrée deux fois.
     private static bool _dejaConfigure;
 
     public static void Configurer()
@@ -26,7 +28,7 @@ public static class MongoMapping
             return;
         }
 
-        // --- 1. Conventions ---
+        // --- 1. Conventions (toujours AVANT les BsonClassMap, sinon ignorées) ---
         var conventions = new ConventionPack
         {
             new CamelCaseElementNameConvention(),              // DateAchat -> dateAchat
@@ -35,12 +37,13 @@ public static class MongoMapping
             new StringIdStoredAsObjectIdConvention()           // Id string en C#, ObjectId généré en base
         };
 
+        // Filtre : uniquement nos entités, pas les classes internes du driver.
         ConventionRegistry.Register(
             "PtitBudget",
             conventions,
             type => type.Namespace == "Domain.Entites");
 
-        // --- 2. BsonClassMap  ---
+        // --- 2. BsonClassMap ---
 
         _dejaConfigure = true;
     }
