@@ -1,8 +1,9 @@
-using Microsoft.Extensions.Configuration;
+﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Driver;
 using Application.Interfaces;
 using Infrastructure.Repositories;
+using Infrastructure.Mapping;
 
 namespace Infrastructure;
 
@@ -21,6 +22,10 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
+        // Mapping C# <-> BSON (noms de champs page 6, discriminant role...) :
+        // doit être en place avant toute lecture/écriture en base.
+        MongoMapping.Configurer();
+
         var connectionString = configuration["MONGODB_URI"]
             ?? throw new InvalidOperationException(
                 "La variable d'environnement MONGODB_URI est manquante. " +
