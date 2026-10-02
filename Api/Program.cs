@@ -1,20 +1,25 @@
+using Infrastructure;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // --- 1. Enregistrement des services ---
-builder.Services.AddControllers();            // active les controllers
-builder.Services.AddEndpointsApiExplorer();   // permet à Swagger de découvrir les routes
-builder.Services.AddSwaggerGen();             // génère la documentation Swagger
+builder.Services.AddControllers();                          // active les controllers
+builder.Services.AddEndpointsApiExplorer();                 // permet à Swagger de découvrir les routes
+builder.Services.AddSwaggerGen();                           // génère la documentation Swagger
+builder.Services.AddHealthChecks();                         // service de vérification de l'état de santé
+builder.Services.AddInfrastructure(builder.Configuration);  // branche MongoDB (lit MONGODB_URI) sur le DI
 
 var app = builder.Build();
 
 // --- 2. Pipeline de traitement des requêtes ---
 if (app.Environment.IsDevelopment())
 {
-    app.UseSwagger();                         // expose la description JSON de l'API
-    app.UseSwaggerUI();                       // expose la page web Swagger
+    app.UseSwagger();                                       // expose la description JSON de l'API
+    app.UseSwaggerUI();                                     // expose la page web Swagger
 }
 
-app.UseHttpsRedirection();                    // redirige HTTP vers HTTPS
-app.MapControllers();                         // construit la table de routage depuis les controllers
+app.UseHttpsRedirection();                                  // redirige HTTP vers HTTPS
+app.MapControllers();                                       // construit la table de routage depuis les controllers
+app.MapHealthChecks("/health");                             // endpoint utilisé par le healthcheck Docker
 
 app.Run();
