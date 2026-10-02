@@ -1,50 +1,27 @@
 namespace Domain.Entites;
 
+/// <summary>
+/// Document de la collection "taches". Contient son historique de réalisations embarqué.
+/// </summary>
 public class Tache
 {
-    public required string Id { get; set; }
-    public required string Titre { get; set; }
-    public required string Description { get; set; }
-    public required StatutTache Statut { get; set; }
-    public TypeTache Type { get; private set; }
-    public string? EnfantId { get; private set; }
-    public required int ValeurBase { get; set; }
-    public required FrequenceReinitialisationTache FrequenceReinitialisation { get; set; }
-    public required int ExecutionMax { get; set; }
-    public int ExecutionFaite { get; set; }
+    public string Id { get; set; } = string.Empty;
+    public string Titre { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public StatutTache Statut { get; set; } = StatutTache.Disponible;
+    public TypeTache TypeTache { get; set; }
+
+    // Présent uniquement si TypeTache = Individuelle.
+    public string? EnfantId { get; set; }
+
+    public int ValeurBase { get; set; }
+    public FrequenceReinitialisationTache FrequenceReinitialisation { get; set; }
+    public int ExecutionMax { get; set; }
+    public int ExecutionFaite { get; set; } = 0;
+
+    // Sous-documents embarqués : jamais écrasés, une nouvelle entrée par déclaration.
+    public List<Realisation> Realisations { get; set; } = new();
+
+    // Nécessaire pour la synchronisation mobile.
     public DateTime? UpdatedAt { get; set; }
-
-    private Tache() { }
-
-    public static Tache CreerCommune(string id, string titre, string description, int valeurBase, FrequenceReinitialisationTache frequence, int executionMax)
-    {
-        return new Tache
-        {
-            Id = id,
-            Titre = titre,
-            Description = description,
-            Statut = StatutTache.Disponible,
-            Type = TypeTache.Commune,
-            EnfantId = null, // verrou : jamais rempli pour une Commune
-            ValeurBase = valeurBase,
-            FrequenceReinitialisation = frequence,
-            ExecutionMax = executionMax
-        };
-    }
-
-    public static Tache CreerIndividuelle(string id, string titre, string description, string enfantId, int valeurBase, FrequenceReinitialisationTache frequence, int executionMax)
-    {
-        return new Tache
-        {
-            Id = id,
-            Titre = titre,
-            Description = description,
-            Statut = StatutTache.Disponible,
-            Type = TypeTache.Individuelle,
-            EnfantId = enfantId, // verrou : toujours rempli pour une Individuelle
-            ValeurBase = valeurBase,
-            FrequenceReinitialisation = frequence,
-            ExecutionMax = executionMax
-        };
-    }
 }

@@ -20,18 +20,23 @@ Le MVP est limité à 2 User Stories. Pas d'achats groupés, pas d'interface ada
 - *Parent* : je valide l'exécution d'une tâche déclarée et j'attribue un éventuel bonus, pour créditer le solde de l'enfant de manière sécurisée.
 
 Règles :
-- Statuts : `Disponible` → `Déclarée faite` (action Enfant) → `Validée` (action Parent, gains crédités). Une tâche `Validée` n'est plus modifiable.
-- Portée : `Individuelle` (assignée à un enfant) ou `Commune` (premier arrivé, premier servi — se verrouille pour les autres enfants jusqu'à réinitialisation).
-- Bonus parental ponctuel : +5 à +20 points au moment de la validation, ajouté au gain de base.
-- Une tâche ayant atteint son nombre maximal d'exécutions pour la période passe automatiquement en `Désactivée` jusqu'à réinitialisation manuelle par le parent.
+- Statuts : la tâche passe `Disponible` → `Verrouillee` à la déclaration, avec création d'une réalisation `DeclareeFaite` ; le Parent la passe à `Validee` (gains crédités) ou `Refusee` (tâche de nouveau `Disponible`). Une réalisation validée n'est plus modifiable.
+- Portée : `Individuelle` (assignée à un enfant, `enfant_id` renseigné — invisible pour les autres enfants) ou `Commune` (premier arrivé, premier servi — se verrouille pour les autres enfants jusqu'à réinitialisation).
+- Bonus parental ponctuel : **champ libre laissé au parent, entier ≥ 0, absent = 0** — la contrainte initiale [5-20] a été abandonnée ; un bonus négatif est refusé (400).
+- Une tâche ayant atteint son nombre maximal d'exécutions (`execution_faite` vs `execution_max`) passe automatiquement en `Desactivee` jusqu'à réinitialisation manuelle par le parent.
 
-Cas d'erreur (tests d'intégration, sans mock) :
+**Convention des codes de retour (décision du 30/09/2026, toutes routes)** : 400 données invalides (id non `ObjectId`, body invalide) · 401 token absent/invalide · 403 mauvais rôle · **404** ressource inexistante ou non visible pour cet enfant · **409** conflit avec l'état actuel (verrouillée, déjà traitée) · **422** règle métier non respectée. Erreurs au format `ProblemDetails`. Détail route par route : page Confluence **5 - API**.
+
+Cas d'erreur (tests d'intégration, sans mock) — mécanisme de diagnostic acté : chaque action passe par un `findOneAndUpdate` atomique conditionnel unique ; en cas d'échec (`null`), un `findOne` de diagnostic séparé (lecture seule) détermine la cause précise :
 
 | Cas | Comportement attendu |
 | --- | --- |
-| Tâche déjà validée, nouvelle tentative de déclaration | Rejet 404, « La tâche est déjà effectuée », aucun changement en BDD |
-| Limite d'exécutions déjà atteinte | Rejet 402, « Limite déjà atteinte », aucun changement en BDD |
-| Tâche commune déjà déclarée par un autre enfant | Rejet 409, « Cette tâche commune a déjà été déclarée réalisée », solde inchangé |
+| Tâche inexistante, ou Individuelle d'un autre enfant | 404, « Tâche introuvable », aucun changement en BDD |
+| Tâche déjà déclarée par l'enfant, nouvelle tentative de déclaration | 409, « La tâche est déjà effectuée », aucun changement en BDD |
+| Limite d'exécutions déjà atteinte | 422, « Limite déjà atteinte », aucun changement en BDD |
+| Tâche commune déjà déclarée par un autre enfant | 409, « Cette tâche commune a déjà été déclarée réalisée », solde inchangé |
+| Bonus négatif à la validation | 400, aucun changement en BDD |
+| Réalisation déjà validée ou refusée (double validation) | 409, solde crédité une seule fois |
 
 ### US2 — Achat et délivrance d'une récompense
 
@@ -39,69 +44,103 @@ Cas d'erreur (tests d'intégration, sans mock) :
 - *Parent* : je valide la délivrance de la récompense achetée et je peux réinitialiser manuellement les stocks.
 
 Règles :
-- Condition d'achat : `solde enfant >= prix courant` ET `stock > 0`.
-- L'achat débite le solde et décrémente le stock immédiatement, mais reste en attente de délivrance jusqu'à validation du parent.
-- Hausse de prix immédiatement après validation : `prix = MIN(prix_max, prix_actuel + Δ_hausse)`.
-- Baisse de prix (routine batch quotidienne) pour toute récompense non achetée depuis `inactivity_delay_days` : `prix = MAX(prix_min, prix_actuel - Δ_baisse)`.
-- Portée : `Individuelle` (prix/stock par enfant) ou `Commune` (l'achat par un enfant impacte prix et stock pour tous).
+- Condition d'achat : `solde enfant >= prix courant` ET `stock > 0` (vérifié par la requête MongoDB elle-même, pas par une fonction dédiée).
+- L'achat débite le solde et décrémente le stock **immédiatement, au moment de l'achat** (et non à la validation), pour qu'aucun achat suivant ne puisse s'appuyer sur un solde ou un stock déjà engagé. Le prix payé est figé dans `achats.prixPaye`. L'achat reste ensuite `EnAttenteDeValidation` jusqu'à la délivrance ; la validation ne touche ni au solde ni au stock.
+- Prix modifié entre l'affichage et l'achat : l'enfant paie le prix courant au moment de l'achat — limite connue acceptée pour le MVP (page 6).
+- Hausse de prix immédiatement après validation : `prix = MIN(prix_max, prix_actuel + taux_augmentation)` — **implémentée et testée** (voir section 6).
+- Baisse de prix (routine batch quotidienne) pour toute récompense non achetée depuis `delai_inactivite_jours` : `prix = MAX(prix_min, prix_actuel - taux_diminution)` — **implémentée et testée** (voir section 6).
+- Portée : `Individuelle` (prix/stock par enfant, sous-documents `parEnfant`) ou `Commune` (prix/stock à la racine, l'achat par un enfant impacte tous les enfants). Même mécanisme de diagnostic post-échec (404/409/422) que pour les tâches.
 
 Cas d'erreur :
 
 | Cas | Comportement attendu |
 | --- | --- |
-| Achat validé (nominal) | 200 OK, solde débité, stock décrémenté de 1, prix augmenté selon Δ_hausse |
+| Achat (nominal) | 200 OK, solde débité du prix courant, stock décrémenté de 1, achat `EnAttenteDeValidation` |
+| Validation de l'achat par le parent | 200 OK, achat `Validee`, prix augmenté selon taux_augmentation, solde et stock inchangés |
+| Récompense inexistante, ou Individuelle sans entrée pour cet enfant | 404, aucun changement en BDD |
+| Récompense désactivée | 422, « Récompense indisponible », aucun changement en BDD |
 | Solde insuffisant | 422, « Solde insuffisant pour cet achat. », aucun changement en BDD |
-| Stock épuisé | 422, « Cette récompense est en rupture de stock pour la période actuelle. », aucun changement en BDD |
+| Stock épuisé | 422, « Cette récompense est en rupture de stock pour la période actuelle. », état final inchangé (solde débité puis remboursé) |
+| Récompense déjà en cours d'achat par un autre enfant | 409, état final inchangé (solde débité puis remboursé) |
+| Achat déjà validé ou refusé (double validation) | 409, prix augmenté une seule fois |
 | Achat au prix plafond | 200 OK, le prix ne dépasse jamais prix_max |
 | Routine de baisse d'inactivité | 200 OK, le prix ne descend jamais sous prix_min |
 
 ## 3. Modèle de données de référence
 
-```
-Task {
-  id, title, description,
-  target_type: CHILD_A | CHILD_B | COMMON,
-  base_reward,
-  frequency: DAILY | WEEKLY | ONE_TIME,
-  max_executions_per_period,
-  last_executed_at
-}
+Source de vérité : page Confluence **6 - BDD** (révision du 28/09/2026). Suite au retour de l'encadrant (ancien schéma à 7 collections jugé trop fragmenté), le schéma est regroupé en **3 collections** : `utilisateurs`, `taches`, `recompenses`. Critère embarquer/référencer : données lues ensemble, volume borné, modifiées atomiquement ensemble → embarqué (MongoDB garantit l'atomicité à l'échelle d'un document).
 
-Reward {
-  id, title,
-  target_type: INDIVIDUAL | COMMON,
-  base_price, min_price, max_price,
-  price_increase_rate, price_decrease_rate,
-  inactivity_delay_days,
-  stock_limit, stock_reset_period: WEEKLY | MONTHLY | INFINITE,
-  current_price
-}
+Résumé des entités C# implémentées dans `Domain/Entites/` (namespace `Domain.Entites`, enums dans `Domain/Enums.cs`, namespace `Domain`) :
+
 ```
+// ===== Collection "utilisateurs" =====
+Utilisateur (abstraite) { Id, Pseudo (index unique), Mdp (toujours haché), Nom, Prenom, Role (abstrait) }
+Enfant : Utilisateur { Role => Enfant, Solde }   // Solde modifié uniquement par $inc atomique
+Parent : Utilisateur { Role => Parent }
+// Héritage du diagramme UML conservé côté C#, stocké dans une seule collection avec "role"
+// comme discriminant. L'ancienne classe Identifiant est fusionnée dans Utilisateur.
+
+// ===== Collection "taches" =====
+Tache {
+  Id, Titre, Description, Statut (StatutTache: Disponible|Verrouillee|Desactivee),
+  TypeTache (Individuelle|Commune), EnfantId? (uniquement si Individuelle),
+  ValeurBase, FrequenceReinitialisation (Quotidienne|Hebdomadaire),
+  ExecutionMax, ExecutionFaite (défaut 0),
+  Realisations: List<Realisation>,   // sous-documents embarqués
+  UpdatedAt?                         // synchronisation mobile
+}
+Realisation { Id, EnfantId, DateDeclaration, Statut (DeclareeFaite|Validee|Refusee), GainTotal? }
+// GainTotal = snapshot figé à la validation (ValeurBase + bonus libre).
+// Chaque déclaration (y compris après un refus) ajoute un nouveau sous-document, jamais d'écrasement.
+
+// ===== Collection "recompenses" =====
+Recompense {
+  Id, Titre, TypeRecompense (Individuelle|Commune),
+  PrixMin, PrixMax, TauxAugmentation, TauxDiminution, DelaiInactiviteJours,
+  FrequenceReinitialisationStock (Hebdomadaire|Mensuelle|Illimitee), StockMax,
+  Stock?, PrixActuel?, Statut? (Disponible|Verrouillee|Desactivee)   // uniquement si Commune
+  ParEnfant?: List<EtatRecompenseEnfant>                              // uniquement si Individuelle
+  Achats: List<Achat>,               // sous-documents embarqués, pour les deux types
+  UpdatedAt?                         // synchronisation mobile
+}
+EtatRecompenseEnfant { EnfantId, Stock, PrixActuel, Statut }   // un par enfant
+Achat { Id, EnfantId, DateAchat, PrixPaye (snapshot figé à l'achat), Statut (EnAttenteDeValidation|Validee|Refusee) }
+```
+
+Les fabriques `CreerCommune()`/`CreerIndividuelle()` et les constructeurs privés ont été retirés (commit `06536ba`) : entités en setters publics avec valeurs par défaut, pour simplifier la désérialisation MongoDB.
+
+**Mapping MongoDB** : les noms de champs en base suivent la page 6, *snake_case/camelCase mélangés, assumé* (`type_tache`, `enfant_id`, `prix_actuel`, mais `dateDeclaration`, `gainTotal`, `dateAchat`, `prixPaye`, `parEnfant`, `updatedAt`). Décision (30/09/2026) : mapping via **`BsonClassMap` dans `Infrastructure`**, et non via des attributs `[BsonElement]` sur les entités, pour que `Domain` reste sans dépendance au driver MongoDB. Le même mapping configure le discriminant `role`, les enums stockés en texte et les `Id` (`ObjectId` en base ↔ `string` en C#). **Fait** : `Infrastructure/Mapping/MongoMapping.cs`, appelé en tête de `AddInfrastructure`. Points d'attention : l'`Id` d'un sous-document (`Realisation`, `Achat`) n'est pas généré par le driver et doit être renseigné par le code (`ObjectId.GenerateNewId().ToString()`) ; un `EnfantId` vide fait échouer la sérialisation ; toujours utiliser `DateTime.UtcNow`.
+
+**Opérations atomiques** (détail en page 6) : chaque action conditionnelle est un `findOneAndUpdate` unique ; en cas d'échec, un `findOne` de diagnostic (lecture seule) détermine le code d'erreur. Pas de transaction multi-documents (pas de replica set) : les opérations touchant deux documents (solde + tâche/récompense) sont ordonnées pour que l'étape conditionnelle passe en premier et qu'un échec se corrige par une compensation simple (remboursement).
 
 ## 4. Contraintes techniques imposées
 
 - Backend API : REST en C# / .NET.
 - Base de données distante : NoSQL, MongoDB (imposé).
-- Base de données locale mobile : persistance embarquée, SQLite pressenti — **non confirmé**, voir section 8.
+- Base de données locale mobile : persistance embarquée, SQLite pressenti — **non confirmé**, voir section 9.
 - Application mobile : React Native.
-- Authentification : login (création de compte + connexion), routes sécurisées par token.
-- Conteneurisation : Docker obligatoire pour le backend + MongoDB (2 services).
-- CI/CD : pipeline GitLab, au minimum un stage BUILD ; TESTS et PUBLISH en option.
-- Tests : tests d'intégration sans mock, un par critère d'acceptation, avec vérification de l'état final de la BDD.
+- Authentification : login (création de compte + connexion), routes sécurisées par token. Champs `Pseudo`/`Mdp` posés sur `Utilisateur` (section 3), logique non implémentée — prévu étape 9 du fil rouge, pas prioritaire actuellement.
+- Conteneurisation : Docker obligatoire pour le backend + MongoDB (2 services). **Fait** (voir section 6).
+- CI/CD : pipeline GitLab, au minimum un stage BUILD ; TESTS et PUBLISH en option. **Pas encore fait**.
+- Tests : tests d'intégration sans mock, un par critère d'acceptation, avec vérification de l'état final de la BDD. **Pas encore commencés** — viendront après le repository + les routes API (une chaîne complète est nécessaire pour qu'un test d'intégration échoue de façon informative plutôt que par absence d'infrastructure).
 - Qualité de code : règles de style intégrées à l'IDE, sauvegardées dans Git.
+- Convention de nommage du code retenue : tout en français (classes, méthodes, propriétés en PascalCase), sauf mots-clés techniques universels.
 
 ## 5. Architecture du dépôt
 
 ### Backend (.NET)
 
-Clean Architecture, .NET 8, 4 projets référencés par `PtitBudget.sln`, à la racine du dépôt. C'est déjà l'équivalent d'une architecture hexagonale : `Domain` = cœur métier, `Application` = use cases/ports, `Infrastructure` + `Api` = adapters (sortie et entrée).
+Clean Architecture, .NET 8, 5 projets référencés par `PtitBudget.sln`, à la racine du dépôt (`Domain`, `Domain.Tests`, `Application`, `Infrastructure`, `Api`). C'est déjà l'équivalent d'une architecture hexagonale : `Domain` = cœur métier, `Application` = use cases/ports (interfaces de repository à y placer), `Infrastructure` + `Api` = adapters (sortie et entrée).
 
-| Projet | Rôle |
-| --- | --- |
-| `Domain/` | Entités métier, logique pure (pas de dépendance externe) |
-| `Application/` | Cas d'usage / orchestration (dépend de Domain) |
-| `Infrastructure/` | Implémentations techniques — pour l'instant : connexion MongoDB (`DependencyInjection.cs`, lit `MONGODB_URI`) |
-| `Api/` | Point d'entrée ASP.NET Core (minimal API), Swagger, health checks |
+| Projet | Rôle | État |
+| --- | --- | --- |
+| `Domain/Entites/` | Entités métier (voir section 3) | **Fait** — restructurées autour des 3 collections |
+| `Domain/Enums.cs` | Enums métier | **Fait** |
+| `Domain/ServicePrixRecompense.cs` | Logique pure hausse/baisse de prix (fonctions statiques, sans dépendance) | **Fait**, testé en TDD |
+| `Domain.Tests/` | Tests xUnit | **Fait** pour `ServicePrixRecompense` (6 tests : nominal/dépassement/frontière pour hausse et baisse) |
+| `Application/` | Cas d'usage / orchestration, interfaces de repository (ports) | Scaffoldé, pas encore implémenté |
+| `Infrastructure/` | Implémentations techniques — connexion MongoDB (`DependencyInjection.cs`, lit `MONGODB_URI`), `MongoDbContext`, repositories | En cours (branche `FR403-666`) — mapping (`Mapping/MongoMapping.cs`) et `MongoDbContext` alignés sur les 3 collections ; `EnfantRepository` fonctionnel |
+| `Api/` | Point d'entrée ASP.NET Core (controllers), Swagger, health check `/health` | Routes US1/US2 déclarées, corps vides (`return Ok()`) |
 
 ### Mobile (React Native) — à créer
 
@@ -115,19 +154,20 @@ mobile/
 │   └── adapters/     # appels HTTP, stockage local (SQLite/AsyncStorage)
 ```
 
-Convention adoptée le 23/09/2026, pas encore appliquée (dossier `mobile/` inexistant à ce stade — voir section 6).
+Convention actée, pas encore appliquée (dossier `mobile/` inexistant à ce stade).
 
-## 6. État actuel du dépôt (au 16/09/2026)
+## 6. État actuel du dépôt
 
-- Squelette Clean Architecture en place, mais `Domain`, `Application` et `Infrastructure` ne contiennent chacun qu'une classe `Class1` vide (template par défaut) : aucune entité métier (`Task`, `Reward`) n'est encore implémentée.
-- `Infrastructure` ne fait pour l'instant que brancher Mongo (`IMongoClient` / `IMongoDatabase` en singleton) sur l'injection de dépendances.
-- `Api` n'expose que l'endpoint de démo `/weatherforecast` (template par défaut) et `/health`.
+- `Domain/Entites/` et `Domain/Enums.cs` : entités restructurées autour des 3 collections, conformes à la page 6 - BDD révisée le 28/09 (voir section 3).
+- `ServicePrixRecompense` (hausse/baisse de prix) implémentée en TDD complet, 6 tests xUnit tous verts.
+- `Infrastructure` (branche `FR403-666-repository-mongodb`) : Mongo branché sur le DI (`IMongoClient` / `IMongoDatabase` en singleton), mapping `MongoMapping` actif, `MongoDbContext` sur les 3 collections (`Utilisateurs`, `Taches`, `Recompenses`, plus la vue filtrée `Enfants` = `Utilisateurs.OfType<Enfant>()`), `EnfantRepository` (lecture, création, débit conditionnel atomique, crédit) fonctionnel sur `utilisateurs`.
+- `Application` : interface `IEnfantRepository` uniquement, aucun cas d'usage.
+- `Api` : controllers `Taches`, `Realisations`, `Recompenses`, `Achats` avec les routes des 2 US, corps vides. `Program.cs` enregistre l'Infrastructure et expose `/health` (utilisé par le healthcheck Docker).
 - Dockerisation complète et fonctionnelle : `Dockerfile` (build multi-stage pour test/prod) + `Dockerfile.dev` (SDK + `dotnet watch`), `docker-compose.yml` (base commune) + overrides `dev`/`test`/`prod`, `Makefile` de raccourcis.
-- Aucun projet de tests dans la solution pour l'instant.
 - Aucun pipeline CI/CD trouvé dans le dépôt (pas de `.gitlab-ci.yml`).
-- Aucun dossier frontend / mobile (React Native) présent — dépôt backend uniquement à ce stade. Convention de placement (`mobile/`) actée section 5, à créer.
-- `README.md` présent mais vide.
-- Authentification (login, token) pas encore implémentée.
+- Aucun dossier frontend / mobile (React Native) présent — dépôt backend uniquement à ce stade.
+- Authentification (login, token) pas encore implémentée — champs `Pseudo`/`Mdp` posés sur `Utilisateur`, logique reportée à l'étape 9 du fil rouge.
+- Backlog Jira (projet FR403) peuplé pour US1 et US2, avec sous-tâches "Création Class X" closes au fur et à mesure de l'avancement ci-dessus.
 
 ## 7. Commandes
 
@@ -162,6 +202,14 @@ Nécessite une variable d'environnement `MONGODB_URI` valide (l'app lève une ex
    make logs-prod
    ```
 
+### Tests
+
+```bash
+dotnet test                                  # tous les tests
+dotnet test Domain.Tests/Domain.Tests.csproj # uniquement Domain.Tests
+dotnet watch test                            # relance automatique à chaque sauvegarde
+```
+
 ### Une fois l'API lancée
 
 - Swagger (dev uniquement) : `/swagger`
@@ -171,17 +219,20 @@ Nécessite une variable d'environnement `MONGODB_URI` valide (l'app lève une ex
 ## 8. Conventions
 
 - Réponses, commentaires de code et messages de commit en français, sauf éléments techniques universellement anglais (noms de variables, statuts d'API type `PENDING`/`VALIDATED`, mots-clés de langage).
-- Style de code C# : voir `.editorconfig` (indentation 4 espaces, interfaces préfixées `I`, encodage utf-8-bom, fins de ligne LF).
-- Une branche par tâche, nommée `FR403-X-Description` (X = numéro de ticket Jira), mergée vers `main` une fois validée.
+- Style de code C# : voir `.editorconfig` (indentation 4 espaces, interfaces préfixées `I`, encodage utf-8-bom, fins de ligne LF). Propriétés/méthodes en PascalCase.
+- **Une branche par US** (convention confirmée avec les formateurs, remplace l'ancienne convention "une branche par tâche") : `FR403-89-us1-validation-tache`, `FR403-94-us2-delivrance-recompense`. Un ticket Jira de type Tâche transverse a aussi sa propre branche (ex. `FR403-666-repository-mongodb`). Les sous-tâches Jira ne sont jamais des branches : elles sont référencées individuellement dans les messages de commit (`FR403-X: ...`).
 - Branches de base : `develop` et `main` — seule `main` est présentée en soutenance.
 - Dépôt distant : `ssh://git@git.uha4point0.fr:22222/UHA40/fil-rouge-2026/4.0.3/ptit-budget.git`
 
 ## 9. Points ouverts (ne pas trancher silencieusement)
 
 - SQLite vs AsyncStorage pour la BDD locale mobile — pas encore tranché.
-- Backlog Jira — pas encore peuplé.
 - Pipeline GitLab CI — pas encore mis en place.
-- Valeurs chiffrées du modèle économique (montants de base des tâches, Δ_hausse / Δ_baisse, `inactivity_delay_days`, `stock_limit`) — non encore définies.
+- Valeurs chiffrées du modèle économique (montants de base des tâches, taux_augmentation / taux_diminution, delai_inactivite_jours, stock_max) — non encore définies, config prévue directement en base pour cette version (pas d'admin CRUD).
+- Tests d'intégration : projet `Api.IntegrationTests` à créer (prochaine étape, branche `FR403-666`) — API démarrée en mémoire (`WebApplicationFactory`) sur la base Mongo de test, base nettoyée avant chaque test, puis Arrange (jeu de données) / Act (appel API) / Assert (code HTTP, corps, état de la base).
+- Authentification avant US1 ? Recommandé (l'identité de l'enfant et les cas 401/403 viennent du token), mais contredit le planning initial « étape 9 » — pas encore tranché.
+- Repositories `taches`/`recompenses` à créer au fil des besoins de US1/US2. Interfaces (ports) côté `Application`, implémentations (adapters) côté `Infrastructure`.
+- Points ouverts de la page 6 : index (unique sur `utilisateurs.pseudo`, `taches.realisations.statut`), passage automatique en `Desactivee` (même opération ou seconde étape).
 
 ## 10. Documentation
 

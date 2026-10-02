@@ -1,9 +1,9 @@
 namespace Domain.Entites;
 
-public class Enfant
+public class Enfant : Utilisateur
 {
-    public required string Id { get; set; }
-    public required string Nom { get; set; }
-    public required string Prenom { get; set; }
+    public override Role Role => Role.Enfant;
+
+    // Modifié uniquement par $inc atomique côté repository.
     public int Solde { get; set; }
 }
