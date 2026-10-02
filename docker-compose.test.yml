@@ -11,13 +11,12 @@ services:
   mongo:
     tmpfs:
       - /data/db
-    # Pas de "ports" : si ton programme de test tourne dans un conteneur sur ce
-    # même réseau Docker (ex. dans le stage TESTS de ta pipeline GitLab), il
-    # joint Mongo via "mongo:27017", sans avoir besoin d'un port exposé.
-    # Si tu préfères lancer tes tests directement depuis ta machine (hors
-    # conteneur) pendant que tu les écris, décommente :
-    # ports:
-    #   - "${MONGO_PORT}:27017"
+    # Port exposé sur ta machine pour les tests d'intégration (Api.IntegrationTests) :
+    # `dotnet test` tourne hors conteneur et démarre lui-même l'API en mémoire,
+    # il joint donc Mongo via localhost:${MONGO_PORT} (27018, distinct du 27017
+    # du dev pour pouvoir lancer les deux en parallèle). Démarrage : make mongo-test.
+    ports:
+      - "${MONGO_PORT}:27017"
 
   api:
     build:
