@@ -1,4 +1,5 @@
-﻿using Infrastructure;
+﻿using Application.Taches;
+using Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -8,6 +9,7 @@ builder.Services.AddEndpointsApiExplorer();                 // permet à Swagger
 builder.Services.AddSwaggerGen();                           // génère la documentation Swagger
 builder.Services.AddHealthChecks();                         // service de vérification de l'état de santé
 builder.Services.AddInfrastructure(builder.Configuration);  // branche MongoDB (lit MONGODB_URI) sur le DI
+builder.Services.AddScoped<ServiceTaches>();                // cas d'usage des tâches (US1)
 
 var app = builder.Build();
 

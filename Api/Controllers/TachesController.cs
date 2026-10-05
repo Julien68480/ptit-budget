@@ -1,3 +1,5 @@
+﻿using Api.Identite;
+using Application.Taches;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Controllers;
@@ -6,11 +8,19 @@ namespace Api.Controllers;
 [Route("tache")]
 public class TachesController : ControllerBase
 {
-    [HttpGet]
-    public IActionResult ListerTaches()
+    private readonly ServiceTaches _service;
+
+    public TachesController(ServiceTaches service)
     {
-        // TDD « fake it » : le minimum pour faire passer G-01. G-02 forcera la vraie lecture en base.
-        return Ok(new List<object>());
+        _service = service;
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> ListerTaches()
+    {
+        var enfantId = Appelant.EnfantId(HttpContext);
+        var taches = await _service.ListerPourEnfant(enfantId!);
+        return Ok(taches);
     }
 
     [HttpPost("{id}/declarer")]
