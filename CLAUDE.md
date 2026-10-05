@@ -1,4 +1,4 @@
-# CLAUDE.md — ptit-budget
+﻿# CLAUDE.md — ptit-budget
 
 Fichier de contexte lu automatiquement par Claude Code dans ce dépôt. Il décrit le projet, son état actuel et les commandes utiles, pour ne pas avoir à re-expliquer le contexte à chaque session.
 
@@ -122,7 +122,7 @@ Les fabriques `CreerCommune()`/`CreerIndividuelle()` et les constructeurs privé
 - Authentification : login (création de compte + connexion), routes sécurisées par token. Champs `Pseudo`/`Mdp` posés sur `Utilisateur` (section 3), logique non implémentée — prévu étape 9 du fil rouge, pas prioritaire actuellement.
 - Conteneurisation : Docker obligatoire pour le backend + MongoDB (2 services). **Fait** (voir section 6).
 - CI/CD : pipeline GitLab, au minimum un stage BUILD ; TESTS et PUBLISH en option. **Pas encore fait**.
-- Tests : tests d'intégration sans mock, un par critère d'acceptation, avec vérification de l'état final de la BDD. **Pas encore commencés** — viendront après le repository + les routes API (une chaîne complète est nécessaire pour qu'un test d'intégration échoue de façon informative plutôt que par absence d'infrastructure).
+- Tests : tests d'intégration sans mock, un par critère d'acceptation, avec vérification de l'état final de la BDD. Infrastructure de tests **en place** (projet `Api.IntegrationTests`, voir section 6) ; tests métier à écrire au fil de l'implémentation des routes US1/US2.
 - Qualité de code : règles de style intégrées à l'IDE, sauvegardées dans Git.
 - Convention de nommage du code retenue : tout en français (classes, méthodes, propriétés en PascalCase), sauf mots-clés techniques universels.
 
@@ -130,7 +130,7 @@ Les fabriques `CreerCommune()`/`CreerIndividuelle()` et les constructeurs privé
 
 ### Backend (.NET)
 
-Clean Architecture, .NET 8, 5 projets référencés par `PtitBudget.sln`, à la racine du dépôt (`Domain`, `Domain.Tests`, `Application`, `Infrastructure`, `Api`). C'est déjà l'équivalent d'une architecture hexagonale : `Domain` = cœur métier, `Application` = use cases/ports (interfaces de repository à y placer), `Infrastructure` + `Api` = adapters (sortie et entrée).
+Clean Architecture, .NET 8, 6 projets référencés par `PtitBudget.sln`, à la racine du dépôt (`Domain`, `Domain.Tests`, `Application`, `Infrastructure`, `Api`, `Api.IntegrationTests`). C'est déjà l'équivalent d'une architecture hexagonale : `Domain` = cœur métier, `Application` = use cases/ports (interfaces de repository à y placer), `Infrastructure` + `Api` = adapters (sortie et entrée).
 
 | Projet | Rôle | État |
 | --- | --- | --- |
@@ -139,8 +139,9 @@ Clean Architecture, .NET 8, 5 projets référencés par `PtitBudget.sln`, à la 
 | `Domain/ServicePrixRecompense.cs` | Logique pure hausse/baisse de prix (fonctions statiques, sans dépendance) | **Fait**, testé en TDD |
 | `Domain.Tests/` | Tests xUnit | **Fait** pour `ServicePrixRecompense` (6 tests : nominal/dépassement/frontière pour hausse et baisse) |
 | `Application/` | Cas d'usage / orchestration, interfaces de repository (ports) | Scaffoldé, pas encore implémenté |
-| `Infrastructure/` | Implémentations techniques — connexion MongoDB (`DependencyInjection.cs`, lit `MONGODB_URI`), `MongoDbContext`, repositories | En cours (branche `FR403-666`) — mapping (`Mapping/MongoMapping.cs`) et `MongoDbContext` alignés sur les 3 collections ; `EnfantRepository` fonctionnel |
+| `Infrastructure/` | Implémentations techniques — connexion MongoDB (`DependencyInjection.cs`, lit `MONGODB_URI`), `MongoDbContext`, repositories | Mapping (`Mapping/MongoMapping.cs`) et `MongoDbContext` alignés sur les 3 collections ; `EnfantRepository` fonctionnel ; repositories `taches`/`recompenses` à créer |
 | `Api/` | Point d'entrée ASP.NET Core (controllers), Swagger, health check `/health` | Routes US1/US2 déclarées, corps vides (`return Ok()`) |
+| `Api.IntegrationTests/` | Tests d'intégration xUnit sans mock (`WebApplicationFactory` + Mongo de test) | **Infrastructure faite** — `FabriqueApi`, `TestIntegration`, smoke test `/health` ; tests métier à venir |
 
 ### Mobile (React Native) — à créer
 
@@ -160,10 +161,11 @@ Convention actée, pas encore appliquée (dossier `mobile/` inexistant à ce sta
 
 - `Domain/Entites/` et `Domain/Enums.cs` : entités restructurées autour des 3 collections, conformes à la page 6 - BDD révisée le 28/09 (voir section 3).
 - `ServicePrixRecompense` (hausse/baisse de prix) implémentée en TDD complet, 6 tests xUnit tous verts.
-- `Infrastructure` (branche `FR403-666-repository-mongodb`) : Mongo branché sur le DI (`IMongoClient` / `IMongoDatabase` en singleton), mapping `MongoMapping` actif, `MongoDbContext` sur les 3 collections (`Utilisateurs`, `Taches`, `Recompenses`, plus la vue filtrée `Enfants` = `Utilisateurs.OfType<Enfant>()`), `EnfantRepository` (lecture, création, débit conditionnel atomique, crédit) fonctionnel sur `utilisateurs`.
+- `Infrastructure` : Mongo branché sur le DI (`IMongoClient` / `IMongoDatabase` en singleton), mapping `MongoMapping` actif, `MongoDbContext` sur les 3 collections (`Utilisateurs`, `Taches`, `Recompenses`, plus la vue filtrée `Enfants` = `Utilisateurs.OfType<Enfant>()`), `EnfantRepository` (lecture, création, débit conditionnel atomique, crédit) fonctionnel sur `utilisateurs`.
 - `Application` : interface `IEnfantRepository` uniquement, aucun cas d'usage.
 - `Api` : controllers `Taches`, `Realisations`, `Recompenses`, `Achats` avec les routes des 2 US, corps vides. `Program.cs` enregistre l'Infrastructure et expose `/health` (utilisé par le healthcheck Docker).
 - Dockerisation complète et fonctionnelle : `Dockerfile` (build multi-stage pour test/prod) + `Dockerfile.dev` (SDK + `dotnet watch`), `docker-compose.yml` (base commune) + overrides `dev`/`test`/`prod`, `Makefile` de raccourcis.
+- `Api.IntegrationTests` (branche `FR403-758-tests-integration`) : `FabriqueApi` (`WebApplicationFactory<Program>`, environnement `Testing`, remplace `MONGODB_URI` par la base de test `localhost:27018`, surchargeable via `MONGODB_URI_TESTS` pour la CI) ; classe de base abstraite `TestIntegration` (`IClassFixture<FabriqueApi>` + `IAsyncLifetime` : expose `Client` et `Contexte`, vide les 3 collections par `DeleteMany` avant chaque test — index conservés) ; parallélisme xUnit désactivé (base partagée) ; `SanteTests` (smoke test `/health`, vérifie aussi la connexion Mongo via le nettoyage). Stratégie actée : un test indépendant par critère d'acceptation (Arrange en base, pas de tests chaînés) + un test de scénario par US enchaînant tout le parcours dans une seule méthode, une fois les routes implémentées.
 - Aucun pipeline CI/CD trouvé dans le dépôt (pas de `.gitlab-ci.yml`).
 - Aucun dossier frontend / mobile (React Native) présent — dépôt backend uniquement à ce stade.
 - Authentification (login, token) pas encore implémentée — champs `Pseudo`/`Mdp` posés sur `Utilisateur`, logique reportée à l'étape 9 du fil rouge.
@@ -207,6 +209,7 @@ Nécessite une variable d'environnement `MONGODB_URI` valide (l'app lève une ex
 ```bash
 dotnet test                                  # tous les tests
 dotnet test Domain.Tests/Domain.Tests.csproj # uniquement Domain.Tests
+make mongo-test && dotnet test Api.IntegrationTests  # tests d'intégration (Mongo de test seul, port 27018)
 dotnet watch test                            # relance automatique à chaque sauvegarde
 ```
 
@@ -229,7 +232,7 @@ dotnet watch test                            # relance automatique à chaque sau
 - SQLite vs AsyncStorage pour la BDD locale mobile — pas encore tranché.
 - Pipeline GitLab CI — pas encore mis en place.
 - Valeurs chiffrées du modèle économique (montants de base des tâches, taux_augmentation / taux_diminution, delai_inactivite_jours, stock_max) — non encore définies, config prévue directement en base pour cette version (pas d'admin CRUD).
-- Tests d'intégration : projet `Api.IntegrationTests` à créer (prochaine étape, branche `FR403-666`) — API démarrée en mémoire (`WebApplicationFactory`) sur la base Mongo de test, base nettoyée avant chaque test, puis Arrange (jeu de données) / Act (appel API) / Assert (code HTTP, corps, état de la base).
+- `UseHttpsRedirection` émet un warning en tests (`Failed to determine the https port`) — sans effet, laissé tel quel.
 - Authentification avant US1 ? Recommandé (l'identité de l'enfant et les cas 401/403 viennent du token), mais contredit le planning initial « étape 9 » — pas encore tranché.
 - Repositories `taches`/`recompenses` à créer au fil des besoins de US1/US2. Interfaces (ports) côté `Application`, implémentations (adapters) côté `Infrastructure`.
 - Points ouverts de la page 6 : index (unique sur `utilisateurs.pseudo`, `taches.realisations.statut`), passage automatique en `Desactivee` (même opération ou seconde étape).

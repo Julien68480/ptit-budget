@@ -1,4 +1,4 @@
-using Infrastructure;
+﻿using Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,3 +23,7 @@ app.MapControllers();                                       // construit la tabl
 app.MapHealthChecks("/health");                             // endpoint utilisé par le healthcheck Docker
 
 app.Run();
+
+// Rend la classe Program accessible au projet de tests d'intégration
+// (WebApplicationFactory<Program>). Aucun effet sur le fonctionnement de l'API.
+public partial class Program { }
