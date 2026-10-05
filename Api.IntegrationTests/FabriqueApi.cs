@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using MongoDB.Driver;
 
 namespace Api.IntegrationTests;
 
@@ -17,6 +18,15 @@ public class FabriqueApi : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        // Garde-fou : les tests vident les collections avant chaque test, on refuse
+        // donc de démarrer sur une base qui n'est pas clairement une base de test.
+        var nomBase = MongoUrl.Create(MongoUri).DatabaseName;
+        if (nomBase is null || !nomBase.EndsWith("_test"))
+        {
+            throw new InvalidOperationException(
+                $"Base « {nomBase} » refusée : le nom d'une base de test doit se terminer par « _test ».");
+        }
+
         builder.UseEnvironment("Testing");
         builder.UseSetting("MONGODB_URI", MongoUri);
     }
