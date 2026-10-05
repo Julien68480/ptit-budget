@@ -1,4 +1,5 @@
-﻿using Api.Identite;
+﻿using Api.Dtos;
+using Api.Identite;
 using Application.Taches;
 using Microsoft.AspNetCore.Mvc;
 
@@ -20,7 +21,7 @@ public class TachesController : ControllerBase
     {
         var enfantId = Appelant.EnfantId(HttpContext);
         var taches = await _service.ListerPourEnfant(enfantId!);
-        return Ok(taches);
+        return Ok(taches.Select(TacheResumeDto.Depuis));
     }
 
     [HttpPost("{id}/declarer")]

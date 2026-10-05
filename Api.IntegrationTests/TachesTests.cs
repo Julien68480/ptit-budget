@@ -60,4 +60,34 @@ public class TachesTests : TestIntegration
         // Assert base : une lecture ne modifie rien
         Assert.Equal(3, await Contexte.Taches.CountDocumentsAsync(FilterDefinition<Tache>.Empty));
     }
+
+    [Fact]
+    public async Task G03_Lister_RenvoieExactementLesChampsDuContrat_SansHistorique()
+    {
+        // Arrange : une tâche de A qui a déjà un historique de 2 réalisations
+        var enfantA = NouvelId();
+        await Contexte.Taches.InsertOneAsync(new Tache
+        {
+            Titre = "Ranger sa chambre",
+            TypeTache = TypeTache.Individuelle,
+            EnfantId = enfantA,
+            Realisations = new List<Realisation>
+            {
+                new() { Id = NouvelId(), EnfantId = enfantA, DateDeclaration = DateTime.UtcNow, Statut = StatutRealisation.Validee },
+                new() { Id = NouvelId(), EnfantId = enfantA, DateDeclaration = DateTime.UtcNow, Statut = StatutRealisation.Refusee },
+            }
+        });
+
+        // Act
+        var reponse = await ClientEnfant(enfantA).GetAsync("/tache");
+
+        // Assert : la tâche a exactement les 7 champs du contrat (page 5), rien de plus
+        Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
+        var taches = await reponse.Content.ReadFromJsonAsync<List<JsonElement>>();
+        Assert.NotNull(taches);
+        var champs = taches.Single().EnumerateObject().Select(p => p.Name).OrderBy(n => n);
+        Assert.Equal(
+            new[] { "description", "executionFaite", "executionMax", "id", "statut", "titre", "typeTache" },
+            champs);
+    }
 }
