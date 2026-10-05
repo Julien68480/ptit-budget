@@ -119,7 +119,7 @@ Les fabriques `CreerCommune()`/`CreerIndividuelle()` et les constructeurs privé
 - Base de données distante : NoSQL, MongoDB (imposé).
 - Base de données locale mobile : persistance embarquée, SQLite pressenti — **non confirmé**, voir section 9.
 - Application mobile : React Native.
-- Authentification : login (création de compte + connexion), routes sécurisées par token. Champs `Pseudo`/`Mdp` posés sur `Utilisateur` (section 3), logique non implémentée — prévu étape 9 du fil rouge, pas prioritaire actuellement.
+- Authentification : login (création de compte + connexion), routes sécurisées par token JWT (identité + rôle), comme le prévoit déjà la page 5 - API (`Authorization: Bearer` sur toutes les routes sauf login). **Décision (05/10/2026) : faite avant US1/US2** (ordre des étapes libre, validé avec les encadrants). **Une seule famille** (limite MVP assumée, à documenter en page 11) : un parent « admin » présent en base via le jeu de données initial, qui crée les comptes de ses enfants (`POST /enfant`) — c'est la « création de compte » de l'étape 9 ; pas d'inscription publique, pas de notion de famille dans le modèle.
 - Conteneurisation : Docker obligatoire pour le backend + MongoDB (2 services). **Fait** (voir section 6).
 - CI/CD : pipeline GitLab, au minimum un stage BUILD ; TESTS et PUBLISH en option. **Pas encore fait**.
 - Tests : tests d'intégration sans mock, un par critère d'acceptation, avec vérification de l'état final de la BDD. Infrastructure de tests **en place** (projet `Api.IntegrationTests`, voir section 6) ; tests métier à écrire au fil de l'implémentation des routes US1/US2.
@@ -233,7 +233,6 @@ dotnet watch test                            # relance automatique à chaque sau
 - Pipeline GitLab CI — pas encore mis en place.
 - Valeurs chiffrées du modèle économique (montants de base des tâches, taux_augmentation / taux_diminution, delai_inactivite_jours, stock_max) — non encore définies, config prévue directement en base pour cette version (pas d'admin CRUD).
 - `UseHttpsRedirection` émet un warning en tests (`Failed to determine the https port`) — sans effet, laissé tel quel.
-- Authentification avant US1 ? Recommandé (l'identité de l'enfant et les cas 401/403 viennent du token), mais contredit le planning initial « étape 9 » — pas encore tranché.
 - Repositories `taches`/`recompenses` à créer au fil des besoins de US1/US2. Interfaces (ports) côté `Application`, implémentations (adapters) côté `Infrastructure`.
 - Points ouverts de la page 6 : index (unique sur `utilisateurs.pseudo`, `taches.realisations.statut`), passage automatique en `Desactivee` (même opération ou seconde étape).
 
