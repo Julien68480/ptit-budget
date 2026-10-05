@@ -7,20 +7,15 @@ namespace Api.IntegrationTests;
 /// (FabriqueApi -> API en mémoire -> connexion Mongo de test).
 /// "Smoke test"
 /// </summary>
-public class SanteTests : IClassFixture<FabriqueApi>
+public class SanteTests : TestIntegration
 {
-    private readonly HttpClient _client;
-
-    public SanteTests(FabriqueApi fabrique)
-    {
-        _client = fabrique.CreateClient();
-    }
+    public SanteTests(FabriqueApi fabrique) : base(fabrique) { }
 
     [Fact]
     public async Task Health_RepondOk()
     {
         // Act
-        var reponse = await _client.GetAsync("/health");
+        var reponse = await Client.GetAsync("/health");
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
