@@ -21,13 +21,13 @@ PROJECT = ptit_budget
 
 .PHONY: help \
         up-dev down-dev logs-dev \
-        up-test down-test \
+        up-test down-test mongo-test \
         up-prod down-prod logs-prod
 
 help:
 	@echo "Cibles disponibles :"
 	@echo "  make up-dev     / make down-dev     / make logs-dev"
-	@echo "  make up-test    / make down-test"
+	@echo "  make up-test    / make down-test    / make mongo-test"
 	@echo "  make up-prod    / make down-prod    / make logs-prod"
 
 # --- Garde-fous : on vérifie que le .env attendu existe avant de lancer
@@ -58,6 +58,11 @@ up-test: .env.test
 
 down-test: .env.test
 	$(COMPOSE) -f docker-compose.test.yml --env-file .env.test -p $(PROJECT)-test down
+
+# Uniquement Mongo (sans l'API), en arrière-plan : pour lancer `dotnet test`
+# depuis ta machine, les tests démarrant eux-mêmes l'API en mémoire.
+mongo-test: .env.test
+	$(COMPOSE) -f docker-compose.test.yml --env-file .env.test -p $(PROJECT)-test up -d mongo
 
 ## --- PROD : build figé, Mongo isolé avec volume persistant ---
 up-prod: .env.prod
