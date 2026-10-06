@@ -48,6 +48,7 @@ public static class DependencyInjection
         services.AddSingleton<MongoDbContext>();
 
         services.AddScoped<IEnfantRepository, EnfantRepository>();
+        services.AddScoped<ITacheRepository, TacheRepository>();
 
         return services;
     }
