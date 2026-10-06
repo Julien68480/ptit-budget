@@ -1,4 +1,5 @@
 ﻿using Application.Interfaces;
+using Application.Taches;
 using Domain;
 using Domain.Entites;
 using MongoDB.Bson;
@@ -90,5 +91,55 @@ public class TacheRepository : ITacheRepository
             .Find(t => t.Id == tacheId)
             .Project<Tache>(Builders<Tache>.Projection.Exclude(t => t.Realisations))
             .FirstOrDefaultAsync();
+    }
+
+    public async Task<List<RealisationEnAttente>> ListerRealisationsEnAttente()
+    {
+        // Agrégation (page 6) : les réalisations sont embarquées dans les tâches, il faut
+        // donc les « déplier » pour les filtrer et les trier toutes ensemble.
+        // Noms de champs écrits à la main (noms en base, page 6) : protégés par les tests R-02 à R-04.
+        var etapes = new[]
+        {
+            // 1. Ne garder que les tâches qui ont au moins une réalisation en attente
+            //    (avant de déplier : évite de déplier l'historique de toutes les tâches)
+            new BsonDocument("$match", new BsonDocument("realisations.statut", "DeclareeFaite")),
+            // 2. « Déplier » le tableau : une ligne par réalisation
+            new BsonDocument("$unwind", "$realisations"),
+            // 3. Ne garder que les lignes dont la réalisation est en attente
+            new BsonDocument("$match", new BsonDocument("realisations.statut", "DeclareeFaite")),
+            // 4. Jointure avec utilisateurs pour récupérer l'enfant
+            new BsonDocument("$lookup", new BsonDocument
+            {
+                { "from", "utilisateurs" },
+                { "localField", "realisations.enfant_id" },
+                { "foreignField", "_id" },
+                { "as", "enfant" },
+            }),
+            // 5. « enfant » est un tableau d'un élément : on le déplie aussi
+            //    (une réalisation d'un enfant inexistant disparaît : on ne supprime jamais d'enfant dans le MVP)
+            new BsonDocument("$unwind", "$enfant"),
+            // 6. La plus ancienne en premier
+            new BsonDocument("$sort", new BsonDocument("realisations.dateDeclaration", 1)),
+            // 7. Ne garder que les champs utiles
+            new BsonDocument("$project", new BsonDocument
+            {
+                { "_id", "$realisations._id" },
+                { "titre", 1 },
+                { "enfantId", "$enfant._id" },
+                { "enfantPrenom", "$enfant.prenom" },
+                { "dateDeclaration", "$realisations.dateDeclaration" },
+            }),
+        };
+
+        var documents = await _context.Taches
+            .Aggregate(PipelineDefinition<Tache, BsonDocument>.Create(etapes))
+            .ToListAsync();
+
+        return documents.Select(d => new RealisationEnAttente(
+            d["_id"].AsObjectId.ToString(),
+            d["titre"].AsString,
+            d["enfantId"].AsObjectId.ToString(),
+            d["enfantPrenom"].AsString,
+            d["dateDeclaration"].ToUniversalTime())).ToList();
     }
 }

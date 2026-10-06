@@ -1,5 +1,7 @@
-using Microsoft.AspNetCore.Mvc;
+﻿using Api.Dtos;
 using Api.Requetes;
+using Application.Taches;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Controllers;
 
@@ -7,10 +9,18 @@ namespace Api.Controllers;
 [Route("realisation")]
 public class RealisationsController : ControllerBase
 {
-    [HttpGet("en-attente")]
-    public IActionResult ListerRealisationsEnAttente()
+    private readonly ServiceRealisations _service;
+
+    public RealisationsController(ServiceRealisations service)
     {
-        return Ok();
+        _service = service;
+    }
+
+    [HttpGet("en-attente")]
+    public async Task<IActionResult> ListerRealisationsEnAttente()
+    {
+        var realisations = await _service.ListerEnAttente();
+        return Ok(realisations.Select(RealisationEnAttenteDto.Depuis));
     }
 
     [HttpPost("{id}/valider")]

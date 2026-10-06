@@ -274,47 +274,4 @@ public class TachesTests : TestIntegration
         Assert.Equal("application/problem+json", reponse.Content.Headers.ContentType?.MediaType);
         await AssertTacheInchangee(tache);
     }
-
-    // ===== Outils propres aux tests de tâches =====
-
-    // Insère une tâche en base (Arrange) et la renvoie avec son Id généré par Mongo.
-    private async Task<Tache> InsererTache(TypeTache type, string? enfantId,
-        StatutTache statut = StatutTache.Disponible, int executionMax = 1, int executionFaite = 0,
-        params Realisation[] realisations)
-    {
-        var tache = new Tache
-        {
-            Titre = "Tâche de test", TypeTache = type, EnfantId = enfantId, Statut = statut,
-            ExecutionMax = executionMax, ExecutionFaite = executionFaite, Realisations = realisations.ToList(),
-        };
-        await Contexte.Taches.InsertOneAsync(tache);
-        return tache;
-    }
-
-    // Réalisation déjà présente dans l'historique (Id renseigné à la main : sous-document).
-    private static Realisation Realisation(string enfantId, StatutRealisation statut) => new()
-    {
-        Id = NouvelId(), EnfantId = enfantId, DateDeclaration = DateTime.UtcNow, Statut = statut,
-    };
-
-    private async Task<Tache> RelireTache(string id)
-        => await Contexte.Taches.Find(t => t.Id == id).SingleAsync();
-
-    // Vérifie qu'un refus n'a rien modifié : même compteur, même statut, même historique.
-    private async Task AssertTacheInchangee(Tache avant)
-    {
-        var apres = await RelireTache(avant.Id);
-        Assert.Equal(avant.ExecutionFaite, apres.ExecutionFaite);
-        Assert.Equal(avant.Statut, apres.Statut);
-        Assert.Equal(avant.Realisations.Count, apres.Realisations.Count);
-    }
-
-    // Vérifie le code HTTP et le message d'une erreur au format ProblemDetails (page 5).
-    private static async Task AssertErreur(HttpResponseMessage reponse, HttpStatusCode code, string message)
-    {
-        Assert.Equal(code, reponse.StatusCode);
-        Assert.Equal("application/problem+json", reponse.Content.Headers.ContentType?.MediaType);
-        var probleme = await reponse.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(message, probleme.GetProperty("title").GetString());
-    }
 }

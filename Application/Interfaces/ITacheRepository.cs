@@ -1,4 +1,5 @@
-﻿using Domain.Entites;
+﻿using Application.Taches;
+using Domain.Entites;
 
 namespace Application.Interfaces;
 
@@ -17,4 +18,8 @@ public interface ITacheRepository
     // Lecture de diagnostic, sans écriture ni historique : utilisée uniquement après un échec
     // de TenterDeclarer, pour déterminer la cause (404, 409 ou 422).
     Task<Tache?> ObtenirSansHistorique(string tacheId);
+
+    // Réalisations DeclareeFaite de toutes les tâches, avec le prénom de l'enfant,
+    // de la plus ancienne à la plus récente (agrégation côté MongoDB).
+    Task<List<RealisationEnAttente>> ListerRealisationsEnAttente();
 }
