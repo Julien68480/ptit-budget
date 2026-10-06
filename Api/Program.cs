@@ -1,10 +1,13 @@
-﻿using Application.Taches;
+﻿using System.Text.Json.Serialization;
+using Application.Taches;
 using Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // --- 1. Enregistrement des services ---
-builder.Services.AddControllers();                          // active les controllers
+builder.Services.AddControllers()                           // active les controllers
+    .AddJsonOptions(options =>                              // enums écrits en texte ("Disponible"), pas en nombre (page 5)
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddEndpointsApiExplorer();                 // permet à Swagger de découvrir les routes
 builder.Services.AddSwaggerGen();                           // génère la documentation Swagger
 builder.Services.AddHealthChecks();                         // service de vérification de l'état de santé

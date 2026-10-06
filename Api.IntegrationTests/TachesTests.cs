@@ -37,12 +37,13 @@ public class TachesTests : TestIntegration
     [Fact]
     public async Task G02_Lister_RenvoieSesTachesEtLesCommunes_JamaisCellesDUnAutreEnfant()
     {
-        // Arrange : une tâche de A (visible), une Commune (visible), une tâche de B (invisible pour A)
+        // Arrange : une tâche de A (visible, et verrouillée : aucun filtrage par statut),
+        // une Commune (visible), une tâche de B (invisible pour A)
         var enfantA = NouvelId();
         var enfantB = NouvelId();
         await Contexte.Taches.InsertManyAsync(new[]
         {
-            new Tache { Titre = "Ranger sa chambre", TypeTache = TypeTache.Individuelle, EnfantId = enfantA },
+            new Tache { Titre = "Ranger sa chambre", TypeTache = TypeTache.Individuelle, EnfantId = enfantA, Statut = StatutTache.Verrouillee },
             new Tache { Titre = "Mettre la table", TypeTache = TypeTache.Commune },
             new Tache { Titre = "Nourrir le chat", TypeTache = TypeTache.Individuelle, EnfantId = enfantB },
         });
@@ -50,7 +51,7 @@ public class TachesTests : TestIntegration
         // Act : A demande sa liste
         var reponse = await ClientEnfant(enfantA).GetAsync("/tache");
 
-        // Assert réponse : exactement les 2 tâches visibles (ordre non garanti par Mongo, donc trié)
+        // Assert réponse : exactement les 2 tâches visibles, la verrouillée comprise (ordre non garanti par Mongo, donc trié)
         Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
         var taches = await reponse.Content.ReadFromJsonAsync<List<JsonElement>>();
         Assert.NotNull(taches);
@@ -62,7 +63,7 @@ public class TachesTests : TestIntegration
     }
 
     [Fact]
-    public async Task G03_Lister_RenvoieExactementLesChampsDuContrat_SansHistorique()
+    public async Task G03_Lister_RenvoieLeFormatDuContrat_ChampsExactsEtEnumsEnTexte()
     {
         // Arrange : une tâche de A qui a déjà un historique de 2 réalisations
         var enfantA = NouvelId();
@@ -85,9 +86,14 @@ public class TachesTests : TestIntegration
         Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
         var taches = await reponse.Content.ReadFromJsonAsync<List<JsonElement>>();
         Assert.NotNull(taches);
-        var champs = taches.Single().EnumerateObject().Select(p => p.Name).OrderBy(n => n);
+        var tache = taches.Single();
+        var champs = tache.EnumerateObject().Select(p => p.Name).OrderBy(n => n);
         Assert.Equal(
             new[] { "description", "executionFaite", "executionMax", "id", "statut", "titre", "typeTache" },
             champs);
+
+        // Valeurs d'enum en texte, identiques à la page 6 (jamais un nombre)
+        Assert.Equal("Disponible", tache.GetProperty("statut").GetString());
+        Assert.Equal("Individuelle", tache.GetProperty("typeTache").GetString());
     }
 }
