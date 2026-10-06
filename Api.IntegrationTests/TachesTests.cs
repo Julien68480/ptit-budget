@@ -96,4 +96,20 @@ public class TachesTests : TestIntegration
         Assert.Equal("Disponible", tache.GetProperty("statut").GetString());
         Assert.Equal("Individuelle", tache.GetProperty("typeTache").GetString());
     }
+
+    [Theory]
+    [InlineData(null)]     // aucun en-tête X-Enfant-Id
+    [InlineData("abc")]    // en-tête présent, mais pas un identifiant valide
+    public async Task G05_Lister_SansIdentiteValide_Renvoie400(string? enfantId)
+    {
+        // Arrange : un client sans en-tête, ou avec un id invalide
+        var client = enfantId is null ? Client : ClientEnfant(enfantId);
+
+        // Act
+        var reponse = await client.GetAsync("/tache");
+
+        // Assert : 400, au format ProblemDetails (convention de la page 5)
+        Assert.Equal(HttpStatusCode.BadRequest, reponse.StatusCode);
+        Assert.Equal("application/problem+json", reponse.Content.Headers.ContentType?.MediaType);
+    }
 }

@@ -1,5 +1,6 @@
 ﻿using Api.Dtos;
 using Api.Identite;
+using Api.Validation;
 using Application.Taches;
 using Microsoft.AspNetCore.Mvc;
 
@@ -20,7 +21,10 @@ public class TachesController : ControllerBase
     public async Task<IActionResult> ListerTaches()
     {
         var enfantId = Appelant.EnfantId(HttpContext);
-        var taches = await _service.ListerPourEnfant(enfantId!);
+        if (!Identifiant.EstValide(enfantId))
+            return Problem(statusCode: 400, title: "Identifiant d'enfant manquant ou invalide (en-tête X-Enfant-Id).");
+
+        var taches = await _service.ListerPourEnfant(enfantId);
         return Ok(taches.Select(TacheResumeDto.Depuis));
     }
 
