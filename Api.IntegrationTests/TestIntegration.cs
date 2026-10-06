@@ -1,4 +1,8 @@
-﻿using Domain.Entites;
+﻿using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Domain;
+using Domain.Entites;
 using Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Bson;
@@ -54,4 +58,55 @@ public abstract class TestIntegration : IClassFixture<FabriqueApi>, IAsyncLifeti
 
     // Appelée par xUnit après chaque test : rien à faire, le nettoyage se fait avant.
     public Task DisposeAsync() => Task.CompletedTask;
+
+    // ===== Outils d'Arrange et d'Assert partagés (tâches, réalisations, enfants) =====
+
+    // Insère une tâche en base (Arrange) et la renvoie avec son Id généré par Mongo.
+    protected async Task<Tache> InsererTache(TypeTache type, string? enfantId,
+        StatutTache statut = StatutTache.Disponible, int executionMax = 1, int executionFaite = 0,
+        string titre = "Tâche de test", params Realisation[] realisations)
+    {
+        var tache = new Tache
+        {
+            Titre = titre, TypeTache = type, EnfantId = enfantId, Statut = statut,
+            ExecutionMax = executionMax, ExecutionFaite = executionFaite, Realisations = realisations.ToList(),
+        };
+        await Contexte.Taches.InsertOneAsync(tache);
+        return tache;
+    }
+
+    // Réalisation déjà présente dans l'historique (Id renseigné à la main : sous-document).
+    protected static Realisation Realisation(string enfantId, StatutRealisation statut, DateTime? dateDeclaration = null) => new()
+    {
+        Id = NouvelId(), EnfantId = enfantId, DateDeclaration = dateDeclaration ?? DateTime.UtcNow, Statut = statut,
+    };
+
+    // Insère un enfant en base (Arrange) et le renvoie avec son Id généré par Mongo.
+    protected async Task<Enfant> InsererEnfant(string prenom)
+    {
+        var enfant = new Enfant { Pseudo = prenom.ToLowerInvariant(), Prenom = prenom, Nom = "Test" };
+        await Contexte.Enfants.InsertOneAsync(enfant);
+        return enfant;
+    }
+
+    protected async Task<Tache> RelireTache(string id)
+        => await Contexte.Taches.Find(t => t.Id == id).SingleAsync();
+
+    // Vérifie qu'un refus n'a rien modifié : même compteur, même statut, même historique.
+    protected async Task AssertTacheInchangee(Tache avant)
+    {
+        var apres = await RelireTache(avant.Id);
+        Assert.Equal(avant.ExecutionFaite, apres.ExecutionFaite);
+        Assert.Equal(avant.Statut, apres.Statut);
+        Assert.Equal(avant.Realisations.Count, apres.Realisations.Count);
+    }
+
+    // Vérifie le code HTTP et le message d'une erreur au format ProblemDetails (page 5).
+    protected static async Task AssertErreur(HttpResponseMessage reponse, HttpStatusCode code, string message)
+    {
+        Assert.Equal(code, reponse.StatusCode);
+        Assert.Equal("application/problem+json", reponse.Content.Headers.ContentType?.MediaType);
+        var probleme = await reponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(message, probleme.GetProperty("title").GetString());
+    }
 }
