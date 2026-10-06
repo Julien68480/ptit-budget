@@ -7,4 +7,14 @@ public interface ITacheRepository
     // Tâches visibles par cet enfant (ses tâches Individuelles + toutes les Communes),
     // SANS leur historique de réalisations : projection faite côté MongoDB.
     Task<List<Tache>> ListerVisiblesSansHistorique(string enfantId);
+
+    // Déclaration atomique : si la tâche est Disponible, visible par l'enfant et sous sa limite,
+    // incrémente le compteur, ajoute une réalisation DeclareeFaite et verrouille la tâche si la
+    // limite est atteinte. Renvoie la réalisation créée, ou null si une condition n'est pas
+    // remplie (dans ce cas, rien n'a été modifié).
+    Task<Realisation?> TenterDeclarer(string tacheId, string enfantId);
+
+    // Lecture de diagnostic, sans écriture ni historique : utilisée uniquement après un échec
+    // de TenterDeclarer, pour déterminer la cause (404, 409 ou 422).
+    Task<Tache?> ObtenirSansHistorique(string tacheId);
 }
