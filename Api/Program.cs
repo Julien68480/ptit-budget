@@ -13,6 +13,7 @@ builder.Services.AddSwaggerGen();                           // génère la docum
 builder.Services.AddHealthChecks();                         // service de vérification de l'état de santé
 builder.Services.AddInfrastructure(builder.Configuration);  // branche MongoDB (lit MONGODB_URI) sur le DI
 builder.Services.AddScoped<ServiceTaches>();                // cas d'usage des tâches (US1)
+builder.Services.AddScoped<ServiceRealisations>();          // cas d'usage des réalisations, côté parent (US1)
 
 var app = builder.Build();
 
