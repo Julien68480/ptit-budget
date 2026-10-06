@@ -20,21 +20,24 @@ Le MVP est limité à 2 User Stories. Pas d'achats groupés, pas d'interface ada
 - *Parent* : je valide l'exécution d'une tâche déclarée et j'attribue un éventuel bonus, pour créditer le solde de l'enfant de manière sécurisée.
 
 Règles :
-- Statuts : la tâche passe `Disponible` → `Verrouillee` à la déclaration, avec création d'une réalisation `DeclareeFaite` ; le Parent la passe à `Validee` (gains crédités) ou `Refusee` (tâche de nouveau `Disponible`). Une réalisation validée n'est plus modifiable.
-- Portée : `Individuelle` (assignée à un enfant, `enfant_id` renseigné — invisible pour les autres enfants) ou `Commune` (premier arrivé, premier servi — se verrouille pour les autres enfants jusqu'à réinitialisation).
+- **Statuts d'une tâche (décision du 06/10/2026)** — deux sens distincts :
+  - `Verrouillee` = **limite d'exécutions atteinte** pour la période, posé **automatiquement** quand `execution_faite` atteint `execution_max` ;
+  - `Desactivee` = tâche **mise hors saison par le parent, manuellement** (ex. tondre la pelouse en hiver) — sans lien avec le compteur. Pas de route dédiée dans le MVP (config directement en base, comme le reste du paramétrage).
+- **Compteur `execution_faite`** : **incrémenté à la déclaration** par l'enfant (et non à la validation), pour empêcher un enfant de déclarer 50 fois une tâche avant que le parent ait validé ; **décrémenté si le parent refuse** la réalisation. La tâche reste `Disponible` tant que `execution_faite < execution_max` (un enfant peut déclarer plusieurs fois, ex. débarrasser la table 2 fois par jour, sans attendre la validation) et passe `Verrouillee` quand le compteur atteint la limite. Un refus qui fait repasser le compteur sous la limite remet une tâche `Verrouillee` en `Disponible` (une tâche `Desactivee` le reste). La réinitialisation périodique remet le compteur à 0 et `Verrouillee` → `Disponible`.
+- Réalisations : chaque déclaration crée une réalisation `DeclareeFaite` ; le Parent la passe à `Validee` (gains crédités, compteur inchangé) ou `Refusee` (compteur décrémenté, solde inchangé). Une réalisation validée n'est plus modifiable.
+- Portée : `Individuelle` (assignée à un enfant, `enfant_id` renseigné — invisible pour les autres enfants) ou `Commune` (visible par tous les enfants ; **le compteur d'exécutions est partagé** entre les enfants : si A puis B déclarent une Commune limitée à 2, elle est verrouillée pour tous).
 - Bonus parental ponctuel : **champ libre laissé au parent, entier ≥ 0, absent = 0** — la contrainte initiale [5-20] a été abandonnée ; un bonus négatif est refusé (400).
-- Une tâche ayant atteint son nombre maximal d'exécutions (`execution_faite` vs `execution_max`) passe automatiquement en `Desactivee` jusqu'à réinitialisation manuelle par le parent.
 
-**Convention des codes de retour (décision du 30/09/2026, toutes routes)** : 400 données invalides (id non `ObjectId`, body invalide) · 401 token absent/invalide · 403 mauvais rôle · **404** ressource inexistante ou non visible pour cet enfant · **409** conflit avec l'état actuel (verrouillée, déjà traitée) · **422** règle métier non respectée. Erreurs au format `ProblemDetails`. Détail route par route : page Confluence **5 - API**.
+**Convention des codes de retour (décision du 30/09/2026, toutes routes)** : 400 données invalides (id non `ObjectId`, body invalide) · 401 token absent/invalide · 403 mauvais rôle · **404** ressource inexistante ou non visible pour cet enfant · **409** conflit avec l'état actuel créé par **un autre** utilisateur ou une action précédente (tâche commune verrouillée, réalisation/achat déjà traité) · **422** règle métier non respectée (limite atteinte, tâche désactivée, solde insuffisant, rupture de stock…). Erreurs au format `ProblemDetails`. Détail route par route : page Confluence **5 - API**.
 
 Cas d'erreur (tests d'intégration, sans mock) — mécanisme de diagnostic acté : chaque action passe par un `findOneAndUpdate` atomique conditionnel unique ; en cas d'échec (`null`), un `findOne` de diagnostic séparé (lecture seule) détermine la cause précise :
 
 | Cas | Comportement attendu |
 | --- | --- |
 | Tâche inexistante, ou Individuelle d'un autre enfant | 404, « Tâche introuvable », aucun changement en BDD |
-| Tâche déjà déclarée par l'enfant, nouvelle tentative de déclaration | 409, « La tâche est déjà effectuée », aucun changement en BDD |
-| Limite d'exécutions déjà atteinte | 422, « Limite déjà atteinte », aucun changement en BDD |
-| Tâche commune déjà déclarée par un autre enfant | 409, « Cette tâche commune a déjà été déclarée réalisée », solde inchangé |
+| Tâche Individuelle `Verrouillee` (limite atteinte) | 422, « Limite déjà atteinte », aucun changement en BDD |
+| Tâche Commune `Verrouillee` (limite partagée atteinte) | 409, « Cette tâche commune a déjà été déclarée réalisée », aucun changement en BDD |
+| Tâche `Desactivee` (hors saison, par le parent) | 422, « Tâche indisponible pour le moment », aucun changement en BDD |
 | Bonus négatif à la validation | 400, aucun changement en BDD |
 | Réalisation déjà validée ou refusée (double validation) | 409, solde crédité une seule fois |
 
@@ -240,7 +243,7 @@ dotnet watch test                            # relance automatique à chaque sau
 - Valeurs chiffrées du modèle économique (montants de base des tâches, taux_augmentation / taux_diminution, delai_inactivite_jours, stock_max) — non encore définies, config prévue directement en base pour cette version (pas d'admin CRUD).
 - `UseHttpsRedirection` émet un warning en tests (`Failed to determine the https port`) — sans effet, laissé tel quel.
 - Repositories `taches`/`recompenses` à créer au fil des besoins de US1/US2. Interfaces (ports) côté `Application`, implémentations (adapters) côté `Infrastructure`.
-- Points ouverts de la page 6 : index (unique sur `utilisateurs.pseudo`, `taches.realisations.statut`), passage automatique en `Desactivee` (même opération ou seconde étape).
+- Points ouverts de la page 6 : index (unique sur `utilisateurs.pseudo`, `taches.realisations.statut`), passage automatique en `Verrouillee` quand le compteur atteint la limite (même opération via un update avec pipeline, ou seconde étape conditionnelle) — à trancher en codant `declarer`.
 
 ## 10. Documentation
 
