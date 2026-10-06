@@ -119,7 +119,7 @@ Les fabriques `CreerCommune()`/`CreerIndividuelle()` et les constructeurs privé
 - Base de données distante : NoSQL, MongoDB (imposé).
 - Base de données locale mobile : persistance embarquée, SQLite pressenti — **non confirmé**, voir section 9.
 - Application mobile : React Native.
-- Authentification : login (création de compte + connexion), routes sécurisées par token JWT (identité + rôle), comme le prévoit déjà la page 5 - API (`Authorization: Bearer` sur toutes les routes sauf login). **Décision (05/10/2026) : faite avant US1/US2** (ordre des étapes libre, validé avec les encadrants). **Une seule famille** (limite MVP assumée, à documenter en page 11) : un parent « admin » présent en base via le jeu de données initial, qui crée les comptes de ses enfants (`POST /enfant`) — c'est la « création de compte » de l'étape 9 ; pas d'inscription publique, pas de notion de famille dans le modèle.
+- Authentification : login (création de compte + connexion), routes sécurisées par token JWT (identité + rôle), comme le prévoit la page 5 - API (`Authorization: Bearer` sur toutes les routes sauf `/auth/login` ; `POST /auth/login` et `POST /enfant` y sont spécifiés depuis le 05/10/2026). **Une seule famille** (limite MVP assumée, à documenter en page 11) : un parent « admin » présent en base via le jeu de données initial, qui crée les comptes de ses enfants (`POST /enfant`) — c'est la « création de compte » de l'étape 9. **Reportée (décision du 05/10/2026) après le topo identification du lundi 12/10/2026** : ticket FR403-773, branche `FR403-773-authentification` (vide). **En attendant** : l'enfant appelant est identifié par l'en-tête temporaire `X-Enfant-Id`, lu à **un seul endroit** de l'API (à remplacer par la lecture du token) ; côté tests, un outil de `TestIntegration` fournit un client « en tant que cet enfant » (à faire évoluer vers un token, sans toucher aux tests). Routes Parent ouvertes sans contrôle jusqu'à l'authentification. Cas 401/403 reportés.
 - Conteneurisation : Docker obligatoire pour le backend + MongoDB (2 services). **Fait** (voir section 6).
 - CI/CD : pipeline GitLab, au minimum un stage BUILD ; TESTS et PUBLISH en option. **Pas encore fait**.
 - Tests : tests d'intégration sans mock, un par critère d'acceptation, avec vérification de l'état final de la BDD. Infrastructure de tests **en place** (projet `Api.IntegrationTests`, voir section 6) ; tests métier à écrire au fil de l'implémentation des routes US1/US2.
@@ -139,8 +139,8 @@ Clean Architecture, .NET 8, 6 projets référencés par `PtitBudget.sln`, à la 
 | `Domain/ServicePrixRecompense.cs` | Logique pure hausse/baisse de prix (fonctions statiques, sans dépendance) | **Fait**, testé en TDD |
 | `Domain.Tests/` | Tests xUnit | **Fait** pour `ServicePrixRecompense` (6 tests : nominal/dépassement/frontière pour hausse et baisse) |
 | `Application/` | Cas d'usage / orchestration, interfaces de repository (ports) | Scaffoldé, pas encore implémenté |
-| `Infrastructure/` | Implémentations techniques — connexion MongoDB (`DependencyInjection.cs`, lit `MONGODB_URI`), `MongoDbContext`, repositories | Mapping (`Mapping/MongoMapping.cs`) et `MongoDbContext` alignés sur les 3 collections ; `EnfantRepository` fonctionnel ; repositories `taches`/`recompenses` à créer |
-| `Api/` | Point d'entrée ASP.NET Core (controllers), Swagger, health check `/health` | Routes US1/US2 déclarées, corps vides (`return Ok()`) |
+| `Infrastructure/` | Implémentations techniques — connexion MongoDB (`DependencyInjection.cs`, lit `MONGODB_URI`), `MongoDbContext`, repositories | Mapping (`Mapping/MongoMapping.cs`) et `MongoDbContext` alignés sur les 3 collections ; `EnfantRepository` et `TacheRepository` (lecture des tâches visibles, projection sans historique) ; repository `recompenses` à créer |
+| `Api/` | Point d'entrée ASP.NET Core (controllers), Swagger, health check `/health` | `GET /tache` **fait** (branche `FR403-89`) ; autres routes US1/US2 déclarées, corps vides (`return Ok()`) |
 | `Api.IntegrationTests/` | Tests d'intégration xUnit sans mock (`WebApplicationFactory` + Mongo de test) | **Infrastructure faite** — `FabriqueApi`, `TestIntegration`, smoke test `/health` ; tests métier à venir |
 
 ### Mobile (React Native) — à créer
@@ -162,8 +162,8 @@ Convention actée, pas encore appliquée (dossier `mobile/` inexistant à ce sta
 - `Domain/Entites/` et `Domain/Enums.cs` : entités restructurées autour des 3 collections, conformes à la page 6 - BDD révisée le 28/09 (voir section 3).
 - `ServicePrixRecompense` (hausse/baisse de prix) implémentée en TDD complet, 6 tests xUnit tous verts.
 - `Infrastructure` : Mongo branché sur le DI (`IMongoClient` / `IMongoDatabase` en singleton), mapping `MongoMapping` actif, `MongoDbContext` sur les 3 collections (`Utilisateurs`, `Taches`, `Recompenses`, plus la vue filtrée `Enfants` = `Utilisateurs.OfType<Enfant>()`), `EnfantRepository` (lecture, création, débit conditionnel atomique, crédit) fonctionnel sur `utilisateurs`.
-- `Application` : interface `IEnfantRepository` uniquement, aucun cas d'usage.
-- `Api` : controllers `Taches`, `Realisations`, `Recompenses`, `Achats` avec les routes des 2 US, corps vides. `Program.cs` enregistre l'Infrastructure et expose `/health` (utilisé par le healthcheck Docker).
+- `Application` : ports `IEnfantRepository`, `ITacheRepository` ; cas d'usage `Taches/ServiceTaches` (le controller n'appelle que des services, jamais un repository).
+- `Api` : controllers `Taches`, `Realisations`, `Recompenses`, `Achats` avec les routes des 2 US. **`GET /tache` implémenté en TDD** (FR403-786, tests G-01 à G-05 verts) ; les autres corps sont vides. Identité de l'appelant lue à un seul endroit (`Api/Identite/Appelant.cs`, en-tête provisoire `X-Enfant-Id`) ; validation des identifiants à un seul endroit (`Api/Validation/Identifiant.cs`, 400 ProblemDetails avant tout accès à la base) ; DTO de réponse dans `Api/Dtos/` (exactement les champs de la page 5) ; enums renvoyés en texte (`JsonStringEnumConverter` dans `Program.cs`). `Program.cs` enregistre l'Infrastructure, les services et expose `/health` (utilisé par le healthcheck Docker).
 - Dockerisation complète et fonctionnelle : `Dockerfile` (build multi-stage pour test/prod) + `Dockerfile.dev` (SDK + `dotnet watch`), `docker-compose.yml` (base commune) + overrides `dev`/`test`/`prod`, `Makefile` de raccourcis.
 - `Api.IntegrationTests` (branche `FR403-758-tests-integration`) : `FabriqueApi` (`WebApplicationFactory<Program>`, environnement `Testing`, remplace `MONGODB_URI` par la base de test `localhost:27018`, surchargeable via `MONGODB_URI_TESTS` pour la CI) ; classe de base abstraite `TestIntegration` (`IClassFixture<FabriqueApi>` + `IAsyncLifetime` : expose `Client` et `Contexte`, vide les 3 collections par `DeleteMany` avant chaque test — index conservés) ; parallélisme xUnit désactivé (base partagée) ; `SanteTests` (smoke test `/health`, vérifie aussi la connexion Mongo via le nettoyage). Stratégie actée : un test indépendant par critère d'acceptation (Arrange en base, pas de tests chaînés) + un test de scénario par US enchaînant tout le parcours dans une seule méthode, une fois les routes implémentées.
 - Aucun pipeline CI/CD trouvé dans le dépôt (pas de `.gitlab-ci.yml`).
@@ -228,6 +228,12 @@ dotnet watch test                            # relance automatique à chaque sau
 - Dépôt distant : `ssh://git@git.uha4point0.fr:22222/UHA40/fil-rouge-2026/4.0.3/ptit-budget.git`
 
 ## 9. Points ouverts (ne pas trancher silencieusement)
+
+- **À faire avec l'authentification (FR403-773, après le topo du 12/10/2026)** — reprendre les cas provisoires :
+  - `Api/Identite/Appelant.cs` : lire l'id (et le rôle) dans le token au lieu de l'en-tête `X-Enfant-Id` ; `TestIntegration.ClientEnfant` : générer un token au lieu de l'en-tête (les tests eux-mêmes ne changent pas).
+  - `GET /tache` : le test **G-05** (identité absente ou invalide) doit attendre **401** au lieu de 400 ; ajouter un test **G-06** : un **parent** connecté appelle `GET /tache` → **403**.
+  - Même chose pour toute route écrite d'ici là : son cas « identité absente » passe de 400 à 401, et chaque route reçoit son test 403 (mauvais rôle). Routes Parent : ajouter le contrôle de rôle.
+  - Retirer l'encadré « Implémentation provisoire » de la page 5 - API.
 
 - SQLite vs AsyncStorage pour la BDD locale mobile — pas encore tranché.
 - Pipeline GitLab CI — pas encore mis en place.
