@@ -9,13 +9,38 @@ namespace Application.Taches;
 public class ServiceRealisations
 {
     private readonly ITacheRepository _taches;
+    private readonly IEnfantRepository _enfants;
 
-    public ServiceRealisations(ITacheRepository taches)
+    public ServiceRealisations(ITacheRepository taches, IEnfantRepository enfants)
     {
         _taches = taches;
+        _enfants = enfants;
     }
 
     // Réalisations à valider par le parent, de la plus ancienne à la plus récente.
     public Task<List<RealisationEnAttente>> ListerEnAttente()
         => _taches.ListerRealisationsEnAttente();
+
+    // Validation d'une réalisation par le parent (page 6, « opérations sur deux documents ») :
+    // l'étape qui peut échouer (la tâche) passe AVANT le crédit du solde.
+    public async Task<ResultatValidation> Valider(string realisationId, int bonus)
+    {
+        // 1. Mise à jour conditionnelle de la tâche (réalisation encore DeclareeFaite)
+        var realisation = await _taches.TenterValider(realisationId, bonus);
+        if (realisation is null)
+        {
+            // Échec : rien n'a été modifié, rien n'est crédité. Diagnostic de la cause.
+            var statut = await _taches.ObtenirStatutRealisation(realisationId);
+            return ResultatValidation.Echec(statut is null
+                ? ErreurValidation.RealisationIntrouvable
+                : ErreurValidation.DejaTraitee);
+        }
+
+        // 2. Crédit du solde, seulement si l'étape 1 a réussi : jamais de double crédit.
+        // Enfant absent = incohérence de données (jamais de suppression dans le MVP) : erreur 500 visible.
+        var solde = await _enfants.CrediterSolde(realisation.EnfantId, realisation.GainTotal!.Value)
+            ?? throw new InvalidOperationException($"Enfant introuvable pour la réalisation {realisationId}.");
+
+        return ResultatValidation.Reussite(realisation, solde);
+    }
 }

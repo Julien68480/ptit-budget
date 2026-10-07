@@ -1,5 +1,6 @@
 ﻿using Api.Dtos;
 using Api.Requetes;
+using Api.Validation;
 using Application.Taches;
 using Microsoft.AspNetCore.Mvc;
 
@@ -24,9 +25,28 @@ public class RealisationsController : ControllerBase
     }
 
     [HttpPost("{id}/valider")]
-    public IActionResult Valider(string id, ValidationRealisationRequete? requete)
+    public async Task<IActionResult> Valider(string id, ValidationRealisationRequete? requete)
     {
-        return Ok();
+        // 1. Validation du format, avant tout accès à la base (400, page 5)
+        if (!Identifiant.EstValide(id))
+            return Problem(statusCode: 400, title: "Identifiant de réalisation invalide.");
+        var bonus = requete?.Bonus ?? 0;   // body ou bonus absent = 0
+        if (bonus < 0)
+            return Problem(statusCode: 400, title: "Le bonus doit être un entier positif ou nul.");
+
+        // 2. Le cas d'usage applique la règle métier (tâche d'abord, crédit ensuite)
+        var resultat = await _service.Valider(id, bonus);
+
+        // 3. Traduction du résultat métier en réponse HTTP (codes et messages de la page 5)
+        if (resultat.Realisation is not null)
+            return Ok(new RealisationValideeDto(resultat.Realisation.Id, resultat.Realisation.Statut, resultat.SoldeEnfant!.Value));
+
+        return resultat.Erreur switch
+        {
+            ErreurValidation.RealisationIntrouvable => Problem(statusCode: 404, title: "Réalisation introuvable"),
+            ErreurValidation.DejaTraitee => Problem(statusCode: 409, title: "Réalisation déjà validée ou refusée"),
+            _ => throw new InvalidOperationException("Résultat de validation sans réalisation ni erreur."),
+        };
     }
 
     [HttpPost("{id}/refuser")]
