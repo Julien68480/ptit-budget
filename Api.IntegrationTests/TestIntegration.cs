@@ -64,12 +64,13 @@ public abstract class TestIntegration : IClassFixture<FabriqueApi>, IAsyncLifeti
     // Insère une tâche en base (Arrange) et la renvoie avec son Id généré par Mongo.
     protected async Task<Tache> InsererTache(TypeTache type, string? enfantId,
         StatutTache statut = StatutTache.Disponible, int executionMax = 1, int executionFaite = 0,
-        string titre = "Tâche de test", params Realisation[] realisations)
+        string titre = "Tâche de test", int valeurBase = 0, params Realisation[] realisations)
     {
         var tache = new Tache
         {
             Titre = titre, TypeTache = type, EnfantId = enfantId, Statut = statut,
-            ExecutionMax = executionMax, ExecutionFaite = executionFaite, Realisations = realisations.ToList(),
+            ExecutionMax = executionMax, ExecutionFaite = executionFaite, ValeurBase = valeurBase,
+            Realisations = realisations.ToList(),
         };
         await Contexte.Taches.InsertOneAsync(tache);
         return tache;
@@ -82,15 +83,18 @@ public abstract class TestIntegration : IClassFixture<FabriqueApi>, IAsyncLifeti
     };
 
     // Insère un enfant en base (Arrange) et le renvoie avec son Id généré par Mongo.
-    protected async Task<Enfant> InsererEnfant(string prenom)
+    protected async Task<Enfant> InsererEnfant(string prenom, int solde = 0)
     {
-        var enfant = new Enfant { Pseudo = prenom.ToLowerInvariant(), Prenom = prenom, Nom = "Test" };
+        var enfant = new Enfant { Pseudo = prenom.ToLowerInvariant(), Prenom = prenom, Nom = "Test", Solde = solde };
         await Contexte.Enfants.InsertOneAsync(enfant);
         return enfant;
     }
 
     protected async Task<Tache> RelireTache(string id)
         => await Contexte.Taches.Find(t => t.Id == id).SingleAsync();
+
+    protected async Task<Enfant> RelireEnfant(string id)
+        => await Contexte.Enfants.Find(e => e.Id == id).SingleAsync();
 
     // Vérifie qu'un refus n'a rien modifié : même compteur, même statut, même historique.
     protected async Task AssertTacheInchangee(Tache avant)

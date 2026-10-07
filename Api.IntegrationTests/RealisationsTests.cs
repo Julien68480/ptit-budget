@@ -2,6 +2,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using Domain;
+using Domain.Entites;
 
 namespace Api.IntegrationTests;
 
@@ -104,5 +105,144 @@ public class RealisationsTests : TestIntegration
         Assert.NotNull(realisations);
         Assert.Equal(new[] { ilYa3Jours.Id, ilYa2Jours.Id, ilYa1Jour.Id },
             realisations.Select(r => r.GetProperty("id").GetString()));
+    }
+
+    // ===== POST /realisation/{id}/valider =====
+
+    // Arrange commun : Léa (solde 150), « Ranger sa chambre » (valeur 10, limite 1/1 atteinte,
+    // donc Verrouillee) et une réalisation de Léa en attente de validation.
+    private async Task<(Enfant Lea, Tache Tache, Realisation Attente)> PreparerValidation(
+        StatutRealisation statutRealisation = StatutRealisation.DeclareeFaite)
+    {
+        var lea = await InsererEnfant("Léa", solde: 150);
+        var attente = Realisation(lea.Id, statutRealisation);
+        var tache = await InsererTache(TypeTache.Individuelle, lea.Id, StatutTache.Verrouillee,
+            executionMax: 1, executionFaite: 1, titre: "Ranger sa chambre", valeurBase: 10, realisations: attente);
+        return (lea, tache, attente);
+    }
+
+    [Fact]
+    public async Task V01_Valider_SansBonus_CrediteLaValeurDeBaseEtFigeLeGain()
+    {
+        // Arrange
+        var (lea, tache, attente) = await PreparerValidation();
+
+        // Act : sans body (bonus absent = 0)
+        var reponse = await Client.PostAsync($"/realisation/{attente.Id}/valider", null);
+
+        // Assert réponse : 200 { id, statut: Validee, soldeEnfant }
+        Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
+        var corps = await reponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(attente.Id, corps.GetProperty("id").GetString());
+        Assert.Equal("Validee", corps.GetProperty("statut").GetString());
+        Assert.Equal(160, corps.GetProperty("soldeEnfant").GetInt32());
+
+        // Assert base (2 documents) : réalisation validée avec gain figé, solde crédité,
+        // compteur et statut de la tâche inchangés (règle du 06/10)
+        var tacheApres = await RelireTache(tache.Id);
+        var realisation = Assert.Single(tacheApres.Realisations);
+        Assert.Equal(StatutRealisation.Validee, realisation.Statut);
+        Assert.Equal(10, realisation.GainTotal);
+        Assert.Equal(1, tacheApres.ExecutionFaite);
+        Assert.Equal(StatutTache.Verrouillee, tacheApres.Statut);
+        Assert.Equal(160, (await RelireEnfant(lea.Id)).Solde);
+    }
+
+    [Fact]
+    public async Task V02_Valider_AvecBonus_CrediteValeurDeBasePlusBonus()
+    {
+        // Arrange
+        var (lea, tache, attente) = await PreparerValidation();
+
+        // Act : bonus de 20
+        var reponse = await Client.PostAsJsonAsync($"/realisation/{attente.Id}/valider", new { bonus = 20 });
+
+        // Assert : 10 + 20 = 30 crédités et figés
+        Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
+        var corps = await reponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(180, corps.GetProperty("soldeEnfant").GetInt32());
+        Assert.Equal(30, Assert.Single((await RelireTache(tache.Id)).Realisations).GainTotal);
+        Assert.Equal(180, (await RelireEnfant(lea.Id)).Solde);
+    }
+
+    [Fact]
+    public async Task V03_Valider_BonusNegatif_Renvoie400SansRienModifier()
+    {
+        // Arrange
+        var (lea, tache, attente) = await PreparerValidation();
+
+        // Act
+        var reponse = await Client.PostAsJsonAsync($"/realisation/{attente.Id}/valider", new { bonus = -10 });
+
+        // Assert : 400, réalisation toujours en attente, solde toujours 150
+        await AssertErreur(reponse, HttpStatusCode.BadRequest, "Le bonus doit être un entier positif ou nul.");
+        await AssertValidationSansEffet(lea, tache, StatutRealisation.DeclareeFaite, solde: 150);
+    }
+
+    [Fact]
+    public async Task V04_Valider_RealisationInexistante_Renvoie404()
+    {
+        // Arrange : une réalisation existe, mais on en valide une autre (id inconnu)
+        var (lea, tache, _) = await PreparerValidation();
+
+        // Act
+        var reponse = await Client.PostAsync($"/realisation/{NouvelId()}/valider", null);
+
+        // Assert
+        await AssertErreur(reponse, HttpStatusCode.NotFound, "Réalisation introuvable");
+        await AssertValidationSansEffet(lea, tache, StatutRealisation.DeclareeFaite, solde: 150);
+    }
+
+    [Fact]
+    public async Task V05_Valider_DeuxFois_Renvoie409EtNeCrediteQuUneFois()
+    {
+        // Arrange : première validation réussie (solde 150 → 160)
+        var (lea, tache, attente) = await PreparerValidation();
+        var premiere = await Client.PostAsync($"/realisation/{attente.Id}/valider", null);
+        Assert.Equal(HttpStatusCode.OK, premiere.StatusCode);
+
+        // Act : deuxième validation de la même réalisation (double clic)
+        var reponse = await Client.PostAsync($"/realisation/{attente.Id}/valider", null);
+
+        // Assert : 409, et le solde n'a été crédité qu'une seule fois
+        await AssertErreur(reponse, HttpStatusCode.Conflict, "Réalisation déjà validée ou refusée");
+        await AssertValidationSansEffet(lea, tache, StatutRealisation.Validee, solde: 160);
+    }
+
+    [Fact]
+    public async Task V06_Valider_RealisationRefusee_Renvoie409()
+    {
+        // Arrange : la réalisation a déjà été refusée par le parent
+        var (lea, tache, attente) = await PreparerValidation(StatutRealisation.Refusee);
+
+        // Act
+        var reponse = await Client.PostAsync($"/realisation/{attente.Id}/valider", null);
+
+        // Assert : 409, pas de crédit
+        await AssertErreur(reponse, HttpStatusCode.Conflict, "Réalisation déjà validée ou refusée");
+        await AssertValidationSansEffet(lea, tache, StatutRealisation.Refusee, solde: 150);
+    }
+
+    [Fact]
+    public async Task V07_Valider_IdentifiantInvalide_Renvoie400()
+    {
+        // Arrange
+        var (lea, tache, _) = await PreparerValidation();
+
+        // Act
+        var reponse = await Client.PostAsync("/realisation/abc/valider", null);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, reponse.StatusCode);
+        Assert.Equal("application/problem+json", reponse.Content.Headers.ContentType?.MediaType);
+        await AssertValidationSansEffet(lea, tache, StatutRealisation.DeclareeFaite, solde: 150);
+    }
+
+    // Vérifie l'état des deux documents après une validation refusée (ou rejouée).
+    private async Task AssertValidationSansEffet(Enfant lea, Tache tache, StatutRealisation statutAttendu, int solde)
+    {
+        var realisation = Assert.Single((await RelireTache(tache.Id)).Realisations);
+        Assert.Equal(statutAttendu, realisation.Statut);
+        Assert.Equal(solde, (await RelireEnfant(lea.Id)).Solde);
     }
 }

@@ -1,4 +1,5 @@
 ﻿using Application.Taches;
+using Domain;
 using Domain.Entites;
 
 namespace Application.Interfaces;
@@ -22,4 +23,12 @@ public interface ITacheRepository
     // Réalisations DeclareeFaite de toutes les tâches, avec le prénom de l'enfant,
     // de la plus ancienne à la plus récente (agrégation côté MongoDB).
     Task<List<RealisationEnAttente>> ListerRealisationsEnAttente();
+
+    // Validation atomique : si la réalisation existe et est encore DeclareeFaite, la passe Validee
+    // et fige son gain (valeur de base de la tâche + bonus). Renvoie la réalisation validée
+    // (avec son EnfantId et son GainTotal), ou null si rien n'a été modifié.
+    Task<Realisation?> TenterValider(string realisationId, int bonus);
+
+    // Diagnostic : statut actuel de la réalisation, ou null si elle n'existe pas.
+    Task<StatutRealisation?> ObtenirStatutRealisation(string realisationId);
 }
