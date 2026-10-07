@@ -1,4 +1,4 @@
-using Infrastructure;
+﻿using Infrastructure;
 using Domain.Entites;
 using Application.Interfaces;
 using MongoDB.Driver;
@@ -34,11 +34,15 @@ public class EnfantRepository : IEnfantRepository
         return resultat != null;
     }
 
-    public async Task CrediterSolde(string enfantId, int montant)
+    public async Task<int?> CrediterSolde(string enfantId, int montant)
     {
         var filtre = Builders<Enfant>.Filter.Where(e => e.Id == enfantId);
         var miseAJour = Builders<Enfant>.Update.Inc(e => e.Solde, montant);
 
-        await _context.Enfants.UpdateOneAsync(filtre, miseAJour);
+        // $inc atomique + ReturnDocument.After : le nouveau solde, sans relire l'enfant.
+        var enfantApres = await _context.Enfants.FindOneAndUpdateAsync(filtre, miseAJour,
+            new FindOneAndUpdateOptions<Enfant> { ReturnDocument = ReturnDocument.After });
+
+        return enfantApres?.Solde;
     }
 }

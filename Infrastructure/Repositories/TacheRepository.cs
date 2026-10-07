@@ -4,6 +4,7 @@ using Domain;
 using Domain.Entites;
 using MongoDB.Bson;
 using MongoDB.Driver;
+using MongoDB.Driver.Linq; // FirstMatchingElement() : opérateur positionnel $
 
 namespace Infrastructure.Repositories;
 
@@ -141,5 +142,46 @@ public class TacheRepository : ITacheRepository
             d["enfantId"].AsObjectId.ToString(),
             d["enfantPrenom"].AsString,
             d["dateDeclaration"].ToUniversalTime())).ToList();
+    }
+
+    public async Task<Realisation?> TenterValider(string realisationId, int bonus)
+    {
+        // Étape 1 : lire la valeur de base de la tâche qui contient cette réalisation.
+        // (Hors de l'opération atomique : sans conséquence, la valeur de base ne change pas par l'API.)
+        var filtreTache = Builders<Tache>.Filter.ElemMatch(t => t.Realisations, r => r.Id == realisationId);
+        var tache = await _context.Taches.Find(filtreTache)
+            .Project<Tache>(Builders<Tache>.Projection.Exclude(t => t.Realisations))
+            .FirstOrDefaultAsync();
+        if (tache is null)
+        {
+            return null; // réalisation inexistante
+        }
+
+        var gainTotal = tache.ValeurBase + bonus;
+
+        // Étape 2, atomique : seulement si la réalisation est ENCORE DeclareeFaite ($elemMatch :
+        // les deux conditions sur le MÊME élément du tableau). C'est ce qui empêche le double crédit.
+        var filtre = Builders<Tache>.Filter.ElemMatch(t => t.Realisations,
+            r => r.Id == realisationId && r.Statut == StatutRealisation.DeclareeFaite);
+
+        // FirstMatchingElement() = opérateur positionnel $ : l'élément qui a satisfait le filtre.
+        var miseAJour = Builders<Tache>.Update
+            .Set(t => t.Realisations.FirstMatchingElement().Statut, StatutRealisation.Validee)
+            .Set(t => t.Realisations.FirstMatchingElement().GainTotal, gainTotal)
+            .Set(t => t.UpdatedAt, DateTime.UtcNow);
+
+        var tacheApres = await _context.Taches.FindOneAndUpdateAsync(filtre, miseAJour,
+            new FindOneAndUpdateOptions<Tache> { ReturnDocument = ReturnDocument.After });
+
+        return tacheApres?.Realisations.First(r => r.Id == realisationId);
+    }
+
+    public async Task<StatutRealisation?> ObtenirStatutRealisation(string realisationId)
+    {
+        var tache = await _context.Taches
+            .Find(Builders<Tache>.Filter.ElemMatch(t => t.Realisations, r => r.Id == realisationId))
+            .FirstOrDefaultAsync();
+
+        return tache?.Realisations.First(r => r.Id == realisationId).Statut;
     }
 }
