@@ -238,6 +238,24 @@ public class RealisationsTests : TestIntegration
         await AssertValidationSansEffet(lea, tache, StatutRealisation.DeclareeFaite, solde: 150);
     }
 
+    [Theory]
+    [InlineData("{ \"bonus\": 2.5 }")]     // nombre à virgule
+    [InlineData("{ \"bonus\": \"abc\" }")]  // pas un nombre
+    public async Task V08_Valider_BonusNonEntier_Renvoie400SansRienModifier(string body)
+    {
+        // Arrange
+        var (lea, tache, attente) = await PreparerValidation();
+
+        // Act : body JSON écrit à la main (un objet C# ne pourrait pas contenir 2.5 dans un int)
+        var contenu = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+        var reponse = await Client.PostAsync($"/realisation/{attente.Id}/valider", contenu);
+
+        // Assert : 400 ProblemDetails, réalisation toujours en attente, solde toujours 150
+        Assert.Equal(HttpStatusCode.BadRequest, reponse.StatusCode);
+        Assert.Equal("application/problem+json", reponse.Content.Headers.ContentType?.MediaType);
+        await AssertValidationSansEffet(lea, tache, StatutRealisation.DeclareeFaite, solde: 150);
+    }
+
     // Vérifie l'état des deux documents après une validation refusée (ou rejouée).
     private async Task AssertValidationSansEffet(Enfant lea, Tache tache, StatutRealisation statutAttendu, int solde)
     {
