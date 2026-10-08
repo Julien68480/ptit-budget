@@ -238,6 +238,16 @@ dotnet watch test                            # relance automatique à chaque sau
   - `GET /tache` : le test **G-05** (identité absente ou invalide) doit attendre **401** au lieu de 400 ; ajouter un test **G-06** : un **parent** connecté appelle `GET /tache` → **403**.
   - Même chose pour toute route écrite d'ici là : son cas « identité absente » passe de 400 à 401, et chaque route reçoit son test 403 (mauvais rôle). Routes Parent (`GET /realisation/en-attente`, `valider`, `refuser`) : ajouter le contrôle de rôle et leurs tests 401/403 (aujourd'hui appelées sans identité).
   - Retirer l'encadré « Implémentation provisoire » de la page 5 - API.
+  - Supprimer le filtre Swagger provisoire `Api/Identite/EnTeteEnfantSwagger.cs` et sa ligne
+    dans `Program.cs` ; le remplacer par la déclaration du schéma `Bearer` dans Swagger
+    (bouton « Authorize » pour coller le token).
+  - Mettre à jour le jeu de données de dev (`JeuDeDonneesDev`) : vrais mots de passe hachés
+    pour julien, arya et hanae (aujourd'hui `Mdp` vide).
+  - À retester après l'authentification :
+    - automatique : `dotnet test` (tous les tests d'intégration, avec G-05 → 401 et les nouveaux tests 401/403) ;
+    - manuel : rejouer toute la liste des tests Swagger (page 8 - Tests) en se connectant via
+      `POST /auth/login` au lieu de saisir `X-Enfant-Id`, et ajouter les cas 401 (sans token)
+      et 403 (parent sur une route enfant, enfant sur une route parent).
 
 - **Réinitialisation de la limite d'une tâche par le parent (FR403-119)** : mise de côté (décision du 08/10/2026) — aucune route prévue en page 5 ; à trancher plus tard (route manuelle, routine périodique selon `frequence_reinitialisation`, ou hors MVP).
 - SQLite vs AsyncStorage pour la BDD locale mobile — pas encore tranché.

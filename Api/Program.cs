@@ -1,4 +1,5 @@
 ﻿using System.Text.Json.Serialization;
+using Api.Identite;
 using Application.Taches;
 using Infrastructure;
 using Infrastructure.Seed;
@@ -10,7 +11,8 @@ builder.Services.AddControllers()                           // active les contro
     .AddJsonOptions(options =>                              // enums écrits en texte ("Disponible"), pas en nombre (page 5)
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddEndpointsApiExplorer();                 // permet à Swagger de découvrir les routes
-builder.Services.AddSwaggerGen();                           // génère la documentation Swagger
+builder.Services.AddSwaggerGen(options =>                  // génère la documentation Swagger
+    options.OperationFilter<EnTeteEnfantSwagger>());        // PROVISOIRE : champ X-Enfant-Id (FR403-773)
 builder.Services.AddHealthChecks();                         // service de vérification de l'état de santé
 builder.Services.AddInfrastructure(builder.Configuration);  // branche MongoDB (lit MONGODB_URI) sur le DI
 builder.Services.AddScoped<ServiceTaches>();                // cas d'usage des tâches (US1)
