@@ -22,4 +22,13 @@ public interface IRecompenseRepository
     // Achats EnAttenteDeValidation de toutes les récompenses, avec le prénom de l'enfant,
     // du plus ancien au plus récent (agrégation côté MongoDB).
     Task<List<AchatEnAttente>> ListerAchatsEnAttente();
+
+    // Récompense qui contient cet achat, avec CET achat seulement dans Achats (pas tout l'historique),
+    // ou null si aucun achat ne porte cet id. Sert à la validation, puis au diagnostic en cas d'échec.
+    Task<Recompense?> ObtenirAvecAchat(string achatId);
+
+    // Validation atomique : si l'achat est ENCORE EnAttenteDeValidation, le passe Validee, enregistre
+    // le nouveau prix et déverrouille (racine si Commune, entrée parEnfant de l'acheteur si Individuelle).
+    // Renvoie false si rien n'a été modifié.
+    Task<bool> TenterValiderAchat(string recompenseId, string achatId, TypeRecompense type, string enfantId, int nouveauPrix);
 }

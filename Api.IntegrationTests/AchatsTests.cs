@@ -9,7 +9,7 @@ namespace Api.IntegrationTests;
 
 /// <summary>
 /// Tests d'intégration des routes de AchatsController (US2, côté parent).
-/// Les identifiants E-xx renvoient aux scénarios de la page Confluence « 8 - Tests ».
+/// Les identifiants E-xx (en attente) et VA-xx (valider) renvoient aux scénarios de la page Confluence « 8 - Tests ».
 /// </summary>
 public class AchatsTests : TestIntegration
 {
@@ -112,5 +112,176 @@ public class AchatsTests : TestIntegration
         Assert.NotNull(achats);
         Assert.Equal(new[] { ilYa3Jours.Id, ilYa2Jours.Id, ilYa1Jour.Id },
             achats.Select(a => a.GetProperty("id").GetString()));
+    }
+
+    // ===== POST /achat/{id}/valider =====
+    // Arrange commun : Léa (solde 60) a acheté « Soirée cinéma » (Commune, prix 40, hausse 5, max 60,
+    // stock 1, verrouillée par son achat) ; l'achat payé 40 est en attente de validation.
+    private async Task<(Enfant Lea, Recompense Cinema, Achat Attente)> PreparerValidationAchat(
+        int prixActuel = 40, StatutAchat statutAchat = StatutAchat.EnAttenteDeValidation)
+    {
+        var lea = await InsererEnfant("Léa", solde: 60);
+        var attente = Achat(lea.Id, prixPaye: 40, statutAchat);
+        var cinema = new Recompense
+        {
+            Titre = "Soirée cinéma", TypeRecompense = TypeRecompense.Commune,
+            PrixMin = 30, PrixMax = 60, TauxAugmentation = 5,
+            PrixActuel = prixActuel, Stock = 1, Statut = StatutRecompense.Verrouillee,
+            Achats = new List<Achat> { attente },
+        };
+        await Contexte.Recompenses.InsertOneAsync(cinema);
+        return (lea, cinema, attente);
+    }
+
+    [Fact]
+    public async Task VA01_Valider_Commune_AugmenteLePrixEtDeverrouille_SansToucherSoldeNiStock()
+    {
+        // Arrange
+        var (lea, cinema, attente) = await PreparerValidationAchat();
+
+        // Act
+        var reponse = await Client.PostAsync($"/achat/{attente.Id}/valider", null);
+
+        // Assert réponse : 200 { id, statut: Validee, nouveauPrix }, rien de plus
+        Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
+        var corps = await reponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(new[] { "id", "nouveauPrix", "statut" },
+            corps.EnumerateObject().Select(p => p.Name).OrderBy(n => n));
+        Assert.Equal(attente.Id, corps.GetProperty("id").GetString());
+        Assert.Equal("Validee", corps.GetProperty("statut").GetString());
+        Assert.Equal(45, corps.GetProperty("nouveauPrix").GetInt32());   // 40 + 5
+
+        // Assert base : achat validé, prix augmenté, récompense déverrouillée ;
+        // stock et solde inchangés (déjà mis à jour lors de l'achat, page 3)
+        var apres = await RelireRecompense(cinema.Id);
+        Assert.Equal(StatutAchat.Validee, Assert.Single(apres.Achats).Statut);
+        Assert.Equal(45, apres.PrixActuel);
+        Assert.Equal(StatutRecompense.Disponible, apres.Statut);
+        Assert.Equal(1, apres.Stock);
+        Assert.Equal(60, (await RelireEnfant(lea.Id)).Solde);
+
+        // L'achat disparaît de la liste d'attente du parent (page 3)
+        var enAttente = await Client.GetFromJsonAsync<List<JsonElement>>("/achat/en-attente");
+        Assert.NotNull(enAttente);
+        Assert.Empty(enAttente);
+    }
+
+    [Fact]
+    public async Task VA02_Valider_Individuelle_NeToucheQueLEtatDeLAcheteur()
+    {
+        // Arrange : « 30 min de tablette » (hausse 5, max 40) ; Léa l'a achetée à 30 (entrée verrouillée),
+        // Tom a son propre état (50, disponible)
+        var lea = await InsererEnfant("Léa", solde: 70);
+        var tom = await InsererEnfant("Tom", solde: 100);
+        var attente = Achat(lea.Id, prixPaye: 30);
+        var tablette = new Recompense
+        {
+            Titre = "30 min de tablette", TypeRecompense = TypeRecompense.Individuelle,
+            PrixMin = 10, PrixMax = 40, TauxAugmentation = 5,
+            ParEnfant = new List<EtatRecompenseEnfant>
+            {
+                EtatPour(lea.Id, prixActuel: 30, stock: 1, statut: StatutRecompense.Verrouillee),
+                EtatPour(tom.Id, prixActuel: 50, stock: 3),
+            },
+            Achats = new List<Achat> { attente },
+        };
+        await Contexte.Recompenses.InsertOneAsync(tablette);
+
+        // Act
+        var reponse = await Client.PostAsync($"/achat/{attente.Id}/valider", null);
+
+        // Assert : le prix de Léa augmente et son entrée est déverrouillée ; Tom n'est pas touché
+        Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
+        var corps = await reponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(35, corps.GetProperty("nouveauPrix").GetInt32());
+        var apres = await RelireRecompense(tablette.Id);
+        var etatLea = apres.ParEnfant!.Single(e => e.EnfantId == lea.Id);
+        Assert.Equal(35, etatLea.PrixActuel);
+        Assert.Equal(StatutRecompense.Disponible, etatLea.Statut);
+        Assert.Equal(1, etatLea.Stock);
+        var etatTom = apres.ParEnfant!.Single(e => e.EnfantId == tom.Id);
+        Assert.Equal(50, etatTom.PrixActuel);
+        Assert.Equal(StatutRecompense.Disponible, etatTom.Statut);
+        Assert.Equal(3, etatTom.Stock);
+        Assert.Equal(StatutAchat.Validee, Assert.Single(apres.Achats).Statut);
+    }
+
+    [Theory]
+    [InlineData(58)]   // 58 + 5 = 63 dépasserait le plafond : bloqué à 60
+    [InlineData(60)]   // déjà au plafond : reste à 60
+    public async Task VA03_Valider_AuPrixPlafond_NeDepassePasPrixMax(int prixActuel)
+    {
+        // Arrange (FR403-100) : prix max 60
+        var (_, cinema, attente) = await PreparerValidationAchat(prixActuel);
+
+        // Act
+        var reponse = await Client.PostAsync($"/achat/{attente.Id}/valider", null);
+
+        // Assert : 200, le prix ne dépasse jamais prix_max
+        Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
+        Assert.Equal(60, (await reponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("nouveauPrix").GetInt32());
+        Assert.Equal(60, (await RelireRecompense(cinema.Id)).PrixActuel);
+    }
+
+    [Fact]
+    public async Task VA04_Valider_AchatInexistant_Renvoie404()
+    {
+        // Arrange : un achat existe, mais on en valide un autre (id inconnu)
+        var (lea, cinema, _) = await PreparerValidationAchat();
+
+        // Act
+        var reponse = await Client.PostAsync($"/achat/{NouvelId()}/valider", null);
+
+        // Assert : 404, rien de modifié
+        await AssertErreur(reponse, HttpStatusCode.NotFound, "Achat introuvable");
+        await AssertRecompenseInchangee(cinema);
+        Assert.Equal(StatutAchat.EnAttenteDeValidation, Assert.Single((await RelireRecompense(cinema.Id)).Achats).Statut);
+        Assert.Equal(60, (await RelireEnfant(lea.Id)).Solde);
+    }
+
+    [Fact]
+    public async Task VA05_Valider_DeuxFois_Renvoie409EtNAugmenteQuUneFois()
+    {
+        // Arrange : première validation réussie (prix 40 → 45)
+        var (_, cinema, attente) = await PreparerValidationAchat();
+        var premiere = await Client.PostAsync($"/achat/{attente.Id}/valider", null);
+        Assert.Equal(HttpStatusCode.OK, premiere.StatusCode);
+
+        // Act : deuxième validation du même achat (double clic)
+        var reponse = await Client.PostAsync($"/achat/{attente.Id}/valider", null);
+
+        // Assert : 409, le prix n'a été augmenté qu'une seule fois
+        await AssertErreur(reponse, HttpStatusCode.Conflict, "Achat déjà validé ou refusé");
+        Assert.Equal(45, (await RelireRecompense(cinema.Id)).PrixActuel);
+    }
+
+    [Fact]
+    public async Task VA06_Valider_AchatRefuse_Renvoie409()
+    {
+        // Arrange : l'achat a déjà été refusé par le parent
+        var (_, cinema, attente) = await PreparerValidationAchat(statutAchat: StatutAchat.Refusee);
+
+        // Act
+        var reponse = await Client.PostAsync($"/achat/{attente.Id}/valider", null);
+
+        // Assert : 409, prix et achat inchangés
+        await AssertErreur(reponse, HttpStatusCode.Conflict, "Achat déjà validé ou refusé");
+        await AssertRecompenseInchangee(cinema);
+        Assert.Equal(StatutAchat.Refusee, Assert.Single((await RelireRecompense(cinema.Id)).Achats).Statut);
+    }
+
+    [Fact]
+    public async Task VA07_Valider_IdentifiantInvalide_Renvoie400()
+    {
+        // Arrange
+        var (_, cinema, _) = await PreparerValidationAchat();
+
+        // Act
+        var reponse = await Client.PostAsync("/achat/abc/valider", null);
+
+        // Assert : 400 ProblemDetails, rien de modifié
+        Assert.Equal(HttpStatusCode.BadRequest, reponse.StatusCode);
+        Assert.Equal("application/problem+json", reponse.Content.Headers.ContentType?.MediaType);
+        await AssertRecompenseInchangee(cinema);
     }
 }

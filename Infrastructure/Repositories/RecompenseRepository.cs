@@ -109,6 +109,65 @@ public class RecompenseRepository : IRecompenseRepository
         return new AchatReserve(achat, stockRestant);
     }
 
+    public async Task<Recompense?> ObtenirAvecAchat(string achatId)
+    {
+        // Projection : seuls les champs utiles au calcul du prix, et dans « achats » uniquement
+        // l'élément qui porte cet id ($elemMatch en projection) — l'historique n'est pas transféré.
+        var projection = Builders<Recompense>.Projection.Combine(
+            Builders<Recompense>.Projection.Include(r => r.TypeRecompense),
+            Builders<Recompense>.Projection.Include(r => r.PrixMax),
+            Builders<Recompense>.Projection.Include(r => r.TauxAugmentation),
+            Builders<Recompense>.Projection.Include(r => r.PrixActuel),
+            Builders<Recompense>.Projection.Include(r => r.ParEnfant),
+            Builders<Recompense>.Projection.ElemMatch(r => r.Achats, a => a.Id == achatId));
+
+        return await _context.Recompenses
+            .Find(Builders<Recompense>.Filter.ElemMatch(r => r.Achats, a => a.Id == achatId))
+            .Project<Recompense>(projection)
+            .FirstOrDefaultAsync();
+    }
+
+    public async Task<bool> TenterValiderAchat(string recompenseId, string achatId, TypeRecompense type, string enfantId, int nouveauPrix)
+    {
+        // Condition ($elemMatch) : l'achat est ENCORE en attente. Deux validations simultanées :
+        // une seule trouve l'achat en attente, l'autre ne modifie rien (prix augmenté une seule fois).
+        var filtre = Builders<Recompense>.Filter.And(
+            Builders<Recompense>.Filter.Eq(r => r.Id, recompenseId),
+            Builders<Recompense>.Filter.ElemMatch(r => r.Achats,
+                a => a.Id == achatId && a.Statut == StatutAchat.EnAttenteDeValidation));
+
+        // achats.$ : l'achat qui a satisfait le filtre (opérateur positionnel)
+        var miseAJour = Builders<Recompense>.Update
+            .Set(r => r.Achats.FirstMatchingElement().Statut, StatutAchat.Validee)
+            .Set(r => r.UpdatedAt, DateTime.UtcNow);
+        var options = new UpdateOptions();
+
+        if (type == TypeRecompense.Commune)
+        {
+            // Commune : prix et verrou à la racine
+            miseAJour = miseAJour
+                .Set(r => r.PrixActuel, nouveauPrix)
+                .Set(r => r.Statut, StatutRecompense.Disponible);
+        }
+        else
+        {
+            // Individuelle : un SECOND tableau (parEnfant) est modifié dans la même opération.
+            // L'opérateur $ est déjà pris par « achats » (le tableau du filtre) : on utilise un filtre
+            // de tableau nommé « e » (arrayFilters) → parEnfant.$[e], avec e = l'entrée de l'acheteur.
+            miseAJour = miseAJour
+                .Set(r => r.ParEnfant!.AllMatchingElements("e").PrixActuel, nouveauPrix)
+                .Set(r => r.ParEnfant!.AllMatchingElements("e").Statut, StatutRecompense.Disponible);
+            options.ArrayFilters = new[]
+            {
+                new BsonDocumentArrayFilterDefinition<BsonDocument>(
+                    new BsonDocument("e.enfant_id", ObjectId.Parse(enfantId))),
+            };
+        }
+
+        var resultat = await _context.Recompenses.UpdateOneAsync(filtre, miseAJour, options);
+        return resultat.ModifiedCount == 1;
+    }
+
     public async Task<List<AchatEnAttente>> ListerAchatsEnAttente()
     {
         // Agrégation (page 6) : les achats sont embarqués dans les récompenses, il faut
