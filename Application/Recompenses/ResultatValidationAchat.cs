@@ -1,6 +1,6 @@
 ﻿namespace Application.Recompenses;
 
-// Causes métier d'échec d'une action du parent sur un achat (valider, et bientôt refuser).
+// Causes métier d'échec d'une action du parent sur un achat (valider ou refuser).
 public enum ErreurAchatParent
 {
     AchatIntrouvable,   // 404
