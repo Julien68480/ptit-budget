@@ -43,15 +43,31 @@ public class RealisationsController : ControllerBase
 
         return resultat.Erreur switch
         {
-            ErreurValidation.RealisationIntrouvable => Problem(statusCode: 404, title: "Réalisation introuvable"),
-            ErreurValidation.DejaTraitee => Problem(statusCode: 409, title: "Réalisation déjà validée ou refusée"),
+            ErreurRealisation.RealisationIntrouvable => Problem(statusCode: 404, title: "Réalisation introuvable"),
+            ErreurRealisation.DejaTraitee => Problem(statusCode: 409, title: "Réalisation déjà validée ou refusée"),
             _ => throw new InvalidOperationException("Résultat de validation sans réalisation ni erreur."),
         };
     }
 
     [HttpPost("{id}/refuser")]
-    public IActionResult Refuser(string id)
+    public async Task<IActionResult> Refuser(string id)
     {
-        return Ok();
+        // 1. Validation du format, avant tout accès à la base (400, page 5)
+        if (!Identifiant.EstValide(id))
+            return Problem(statusCode: 400, title: "Identifiant de réalisation invalide.");
+
+        // 2. Le cas d'usage applique la règle métier (statut, compteur, retour à Disponible)
+        var resultat = await _service.Refuser(id);
+
+        // 3. Traduction du résultat métier en réponse HTTP (codes et messages de la page 5)
+        if (resultat.Realisation is not null)
+            return Ok(new RealisationRefuseeDto(resultat.Realisation.Id, resultat.Realisation.Statut));
+
+        return resultat.Erreur switch
+        {
+            ErreurRealisation.RealisationIntrouvable => Problem(statusCode: 404, title: "Réalisation introuvable"),
+            ErreurRealisation.DejaTraitee => Problem(statusCode: 409, title: "Réalisation déjà validée ou refusée"),
+            _ => throw new InvalidOperationException("Résultat de refus sans réalisation ni erreur."),
+        };
     }
 }
