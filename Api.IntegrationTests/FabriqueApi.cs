@@ -16,11 +16,15 @@ public class FabriqueApi : WebApplicationFactory<Program>
         Environment.GetEnvironmentVariable("MONGODB_URI_TESTS")
         ?? "mongodb://admin_test:change_me_test@localhost:27018/ptitbudget_test?authSource=admin";
 
+    // Adresse utilisée par CETTE fabrique : la base de test, sauf dans une fabrique
+    // dérivée qui simule une panne (FabriqueApiSansBase).
+    protected virtual string UriMongo => MongoUri;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // Garde-fou : les tests vident les collections avant chaque test, on refuse
         // donc de démarrer sur une base qui n'est pas clairement une base de test.
-        var nomBase = MongoUrl.Create(MongoUri).DatabaseName;
+        var nomBase = MongoUrl.Create(UriMongo).DatabaseName;
         if (nomBase is null || !nomBase.EndsWith("_test"))
         {
             throw new InvalidOperationException(
@@ -28,6 +32,6 @@ public class FabriqueApi : WebApplicationFactory<Program>
         }
 
         builder.UseEnvironment("Testing");
-        builder.UseSetting("MONGODB_URI", MongoUri);
+        builder.UseSetting("MONGODB_URI", UriMongo);
     }
 }
