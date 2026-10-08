@@ -31,4 +31,9 @@ public interface IRecompenseRepository
     // le nouveau prix et déverrouille (racine si Commune, entrée parEnfant de l'acheteur si Individuelle).
     // Renvoie false si rien n'a été modifié.
     Task<bool> TenterValiderAchat(string recompenseId, string achatId, TypeRecompense type, string enfantId, int nouveauPrix);
+
+    // Refus atomique : si l'achat est ENCORE EnAttenteDeValidation, le passe Refusee, restaure le stock (+ 1)
+    // et déverrouille (racine si Commune, entrée parEnfant de l'acheteur si Individuelle) ; prix inchangé.
+    // Renvoie le stock restant, ou null si rien n'a été modifié.
+    Task<int?> TenterRefuserAchat(string recompenseId, string achatId, TypeRecompense type, string enfantId);
 }
