@@ -11,10 +11,12 @@ namespace Api.Controllers;
 public class RecompensesController : ControllerBase
 {
     private readonly ServiceRecompenses _service;
+    private readonly ServiceBaissePrix _baissePrix;
 
-    public RecompensesController(ServiceRecompenses service)
+    public RecompensesController(ServiceRecompenses service, ServiceBaissePrix baissePrix)
     {
         _service = service;
+        _baissePrix = baissePrix;
     }
 
     [HttpGet]
@@ -58,5 +60,14 @@ public class RecompensesController : ControllerBase
             ErreurAchat.AchatDejaEnAttente => Problem(statusCode: 409, title: "Un achat de cette récompense est déjà en attente de validation."),
             _ => throw new InvalidOperationException("Résultat d'achat sans achat ni erreur."),
         };
+    }
+
+    // Routine de baisse de prix par inactivité, déclenchée à la demande (la tâche de fond quotidienne
+    // appelle le même cas d'usage). Rôle Parent requis avec l'authentification (FR403-773).
+    [HttpPost("baisse-inactivite")]
+    public async Task<IActionResult> AppliquerBaisseInactivite()
+    {
+        var baisses = await _baissePrix.Appliquer(DateTime.UtcNow);
+        return Ok(baisses.Select(BaisseAppliqueeDto.Depuis));
     }
 }
