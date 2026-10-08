@@ -9,5 +9,5 @@ public record RealisationEnAttenteDto(string Id, string Titre, EnfantResumeDto E
         new(r.Id, r.Titre, new EnfantResumeDto(r.EnfantId, r.EnfantPrenom), r.DateDeclaration);
 }
 
-// L'enfant tel qu'affiché au parent (réutilisable, ex. GET /achat/en-attente en US2).
+// L'enfant tel qu'affiché au parent (GET /realisation/en-attente et GET /achat/en-attente).
 public record EnfantResumeDto(string Id, string Prenom);

@@ -19,6 +19,7 @@ builder.Services.AddInfrastructure(builder.Configuration);  // branche MongoDB (
 builder.Services.AddScoped<ServiceTaches>();                // cas d'usage des tâches (US1)
 builder.Services.AddScoped<ServiceRealisations>();          // cas d'usage des réalisations, côté parent (US1)
 builder.Services.AddScoped<ServiceRecompenses>();           // cas d'usage des récompenses, côté enfant (US2)
+builder.Services.AddScoped<ServiceAchats>();                // cas d'usage des achats, côté parent (US2)
 
 var app = builder.Build();
 
