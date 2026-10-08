@@ -1,6 +1,7 @@
 ﻿using System.Text.Json.Serialization;
 using Application.Taches;
 using Infrastructure;
+using Infrastructure.Seed;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -22,6 +23,11 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();                                       // expose la description JSON de l'API
     app.UseSwaggerUI();                                     // expose la page web Swagger
+
+    // Jeu de données de dev pour les tests manuels (FR403-787) : uniquement en Development,
+    // et seulement si la base est vide (jamais en Testing ni en prod).
+    using var scope = app.Services.CreateScope();
+    await JeuDeDonneesDev.InitialiserSiVide(scope.ServiceProvider.GetRequiredService<MongoDbContext>());
 }
 
 app.UseHttpsRedirection();                                  // redirige HTTP vers HTTPS
