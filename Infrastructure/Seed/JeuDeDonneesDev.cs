@@ -6,7 +6,7 @@ namespace Infrastructure.Seed;
 
 /// <summary>
 /// Jeu de données de développement (FR403-787) : une famille (Julien, Arya, Hanaé) et des tâches
-/// couvrant les scénarios de l'US1, pour les tests manuels dans Swagger.
+/// et des récompenses couvrant les scénarios de l'US1 et de l'US2, pour les tests manuels dans Swagger.
 /// Appelé au démarrage de l'API en environnement Development uniquement (jamais en Testing ni en prod),
 /// et seulement si la base ne contient encore aucun utilisateur.
 /// Ids fixes et lisibles : identiques à chaque initialisation, ils peuvent être notés dans la page 8.
@@ -32,6 +32,12 @@ public static class JeuDeDonneesDev
     public const string IdRealisationFaireLitValidee = "6700000000000000000000d1";
     public const string IdRealisationArroserEnAttente = "6700000000000000000000d2";
     public const string IdRealisationPoubellesEnAttente = "6700000000000000000000d3";
+
+    // Récompenses (…e)
+    public const string IdSoireeCinema = "6700000000000000000000e1";
+    public const string IdTablette = "6700000000000000000000e2";
+    public const string IdBonbons = "6700000000000000000000e3";
+    public const string IdSortiePiscine = "6700000000000000000000e4";
 
     public static async Task InitialiserSiVide(MongoDbContext contexte)
     {
@@ -80,6 +86,51 @@ public static class JeuDeDonneesDev
                 statut: StatutTache.Verrouillee,
                 new Realisation { Id = IdRealisationPoubellesEnAttente, EnfantId = IdArya, DateDeclaration = maintenant.AddHours(-1),
                                   Statut = StatutRealisation.DeclareeFaite }),
+        });
+
+        await contexte.Recompenses.InsertManyAsync(new[]
+        {
+            // Commune disponible : visible par les deux enfants, prix et stock partagés
+            new Recompense
+            {
+                Id = IdSoireeCinema, Titre = "Soirée cinéma", TypeRecompense = TypeRecompense.Commune,
+                PrixMin = 30, PrixMax = 60, TauxAugmentation = 5, TauxDiminution = 5, DelaiInactiviteJours = 7,
+                FrequenceReinitialisationStock = FrequenceReinitialisationStock.Mensuelle, StockMax = 2,
+                PrixActuel = 40, Stock = 2, Statut = StatutRecompense.Disponible, UpdatedAt = maintenant,
+            },
+            // Individuelle pour les deux enfants : chacun voit SON prix et SON stock (L-04)
+            new Recompense
+            {
+                Id = IdTablette, Titre = "30 min de tablette", TypeRecompense = TypeRecompense.Individuelle,
+                PrixMin = 10, PrixMax = 40, TauxAugmentation = 5, TauxDiminution = 2, DelaiInactiviteJours = 3,
+                FrequenceReinitialisationStock = FrequenceReinitialisationStock.Hebdomadaire, StockMax = 3,
+                ParEnfant = new List<EtatRecompenseEnfant>
+                {
+                    new() { EnfantId = IdArya, PrixActuel = 20, Stock = 3, Statut = StatutRecompense.Disponible },
+                    new() { EnfantId = IdHanae, PrixActuel = 25, Stock = 1, Statut = StatutRecompense.Disponible },
+                },
+                UpdatedAt = maintenant,
+            },
+            // Individuelle d'Arya seulement : invisible pour Hanaé (L-02)
+            new Recompense
+            {
+                Id = IdBonbons, Titre = "Bonbons", TypeRecompense = TypeRecompense.Individuelle,
+                PrixMin = 5, PrixMax = 20, TauxAugmentation = 2, TauxDiminution = 1, DelaiInactiviteJours = 7,
+                FrequenceReinitialisationStock = FrequenceReinitialisationStock.Hebdomadaire, StockMax = 2,
+                ParEnfant = new List<EtatRecompenseEnfant>
+                {
+                    new() { EnfantId = IdArya, PrixActuel = 10, Stock = 2, Statut = StatutRecompense.Disponible },
+                },
+                UpdatedAt = maintenant,
+            },
+            // Commune hors saison : listée, mais l'appli la grise (L-02)
+            new Recompense
+            {
+                Id = IdSortiePiscine, Titre = "Sortie piscine", TypeRecompense = TypeRecompense.Commune,
+                PrixMin = 50, PrixMax = 100, TauxAugmentation = 10, TauxDiminution = 5, DelaiInactiviteJours = 14,
+                FrequenceReinitialisationStock = FrequenceReinitialisationStock.Mensuelle, StockMax = 1,
+                PrixActuel = 60, Stock = 1, Statut = StatutRecompense.Desactivee, UpdatedAt = maintenant,
+            },
         });
     }
 
