@@ -168,6 +168,55 @@ public class RecompenseRepository : IRecompenseRepository
         return resultat.ModifiedCount == 1;
     }
 
+    public async Task<int?> TenterRefuserAchat(string recompenseId, string achatId, TypeRecompense type, string enfantId)
+    {
+        // Même condition que la validation : l'achat est ENCORE en attente (stock restauré une seule fois).
+        var filtre = Builders<Recompense>.Filter.And(
+            Builders<Recompense>.Filter.Eq(r => r.Id, recompenseId),
+            Builders<Recompense>.Filter.ElemMatch(r => r.Achats,
+                a => a.Id == achatId && a.Statut == StatutAchat.EnAttenteDeValidation));
+
+        var miseAJour = Builders<Recompense>.Update
+            .Set(r => r.Achats.FirstMatchingElement().Statut, StatutAchat.Refusee)
+            .Set(r => r.UpdatedAt, DateTime.UtcNow);
+
+        var options = new FindOneAndUpdateOptions<Recompense, Recompense>
+        {
+            ReturnDocument = ReturnDocument.After,                                   // pour lire le stock restant
+            Projection = Builders<Recompense>.Projection.Exclude(r => r.Achats),     // inutile de renvoyer l'historique
+        };
+
+        if (type == TypeRecompense.Commune)
+        {
+            // Commune : stock et verrou à la racine ; le prix ne change pas en cas de refus (page 3)
+            miseAJour = miseAJour
+                .Inc(r => r.Stock, 1)
+                .Set(r => r.Statut, StatutRecompense.Disponible);
+        }
+        else
+        {
+            // Individuelle : entrée de l'acheteur via le filtre de tableau nommé « e » (comme la validation)
+            miseAJour = miseAJour
+                .Inc(r => r.ParEnfant!.AllMatchingElements("e").Stock, 1)
+                .Set(r => r.ParEnfant!.AllMatchingElements("e").Statut, StatutRecompense.Disponible);
+            options.ArrayFilters = new[]
+            {
+                new BsonDocumentArrayFilterDefinition<BsonDocument>(
+                    new BsonDocument("e.enfant_id", ObjectId.Parse(enfantId))),
+            };
+        }
+
+        var apres = await _context.Recompenses.FindOneAndUpdateAsync(filtre, miseAJour, options);
+        if (apres is null)
+        {
+            return null; // l'achat n'est plus en attente (ou n'existe plus) : rien n'a été modifié
+        }
+
+        return type == TypeRecompense.Commune
+            ? apres.Stock
+            : apres.ParEnfant?.Single(e => e.EnfantId == enfantId).Stock;
+    }
+
     public async Task<List<AchatEnAttente>> ListerAchatsEnAttente()
     {
         // Agrégation (page 6) : les achats sont embarqués dans les récompenses, il faut

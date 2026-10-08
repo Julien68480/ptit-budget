@@ -47,8 +47,25 @@ public class AchatsController : ControllerBase
     }
 
     [HttpPost("{id}/refuser")]
-    public IActionResult Refuser(string id)
+    public async Task<IActionResult> Refuser(string id)
     {
-        return Ok();
+        // 1. Validation du format, avant tout accès à la base (400, page 5)
+        if (!Identifiant.EstValide(id))
+            return Problem(statusCode: 400, title: "Identifiant d'achat invalide.");
+
+        // 2. Le cas d'usage applique la règle métier (récompense d'abord, remboursement ensuite)
+        var resultat = await _service.Refuser(id);
+
+        // 3. Traduction du résultat métier en réponse HTTP (codes et messages de la page 5)
+        if (resultat.AchatId is not null)
+            return Ok(new AchatRefuseDto(resultat.AchatId, StatutAchat.Refusee,
+                resultat.SoldeEnfant!.Value, resultat.StockRestant!.Value));
+
+        return resultat.Erreur switch
+        {
+            ErreurAchatParent.AchatIntrouvable => Problem(statusCode: 404, title: "Achat introuvable"),
+            ErreurAchatParent.DejaTraite => Problem(statusCode: 409, title: "Achat déjà validé ou refusé"),
+            _ => throw new InvalidOperationException("Résultat de refus d'achat sans achat ni erreur."),
+        };
     }
 }
