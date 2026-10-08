@@ -1,5 +1,6 @@
 ﻿using System.Text.Json.Serialization;
 using Api.Identite;
+using Application.Recompenses;
 using Application.Taches;
 using Infrastructure;
 using Infrastructure.Seed;
@@ -17,6 +18,7 @@ builder.Services.AddHealthChecks();                         // service de vérif
 builder.Services.AddInfrastructure(builder.Configuration);  // branche MongoDB (lit MONGODB_URI) sur le DI
 builder.Services.AddScoped<ServiceTaches>();                // cas d'usage des tâches (US1)
 builder.Services.AddScoped<ServiceRealisations>();          // cas d'usage des réalisations, côté parent (US1)
+builder.Services.AddScoped<ServiceRecompenses>();           // cas d'usage des récompenses, côté enfant (US2)
 
 var app = builder.Build();
 

@@ -49,6 +49,7 @@ public static class DependencyInjection
 
         services.AddScoped<IEnfantRepository, EnfantRepository>();
         services.AddScoped<ITacheRepository, TacheRepository>();
+        services.AddScoped<IRecompenseRepository, RecompenseRepository>();
 
         return services;
     }

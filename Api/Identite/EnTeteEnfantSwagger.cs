@@ -12,8 +12,7 @@ namespace Api.Identite;
 public class EnTeteEnfantSwagger : IOperationFilter
 {
     // Controllers dont les routes identifient l'enfant via Appelant.
-    // À compléter avec US2 (achat de récompense).
-    private static readonly HashSet<string> ControllersEnfant = new() { "Taches" };
+    private static readonly HashSet<string> ControllersEnfant = new() { "Taches", "Recompenses" };
 
     // Appelée par Swagger pour chaque route, au moment où il génère sa description.
     public void Apply(OpenApiOperation operation, OperationFilterContext context)

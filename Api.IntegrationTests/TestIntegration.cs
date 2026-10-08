@@ -90,6 +90,39 @@ public abstract class TestIntegration : IClassFixture<FabriqueApi>, IAsyncLifeti
         return enfant;
     }
 
+    // Insère une récompense Commune en base (Arrange) : prix, stock et statut à la racine.
+    protected async Task<Recompense> InsererRecompenseCommune(string titre = "Récompense de test",
+        int prixActuel = 20, int stock = 1, StatutRecompense statut = StatutRecompense.Disponible, params Achat[] achats)
+    {
+        var recompense = new Recompense
+        {
+            Titre = titre, TypeRecompense = TypeRecompense.Commune,
+            PrixActuel = prixActuel, Stock = stock, Statut = statut,
+            Achats = achats.ToList(),
+        };
+        await Contexte.Recompenses.InsertOneAsync(recompense);
+        return recompense;
+    }
+
+    // Insère une récompense Individuelle en base (Arrange) : un état (prix, stock, statut) par enfant.
+    protected async Task<Recompense> InsererRecompenseIndividuelle(string titre, params EtatRecompenseEnfant[] parEnfant)
+    {
+        var recompense = new Recompense
+        {
+            Titre = titre, TypeRecompense = TypeRecompense.Individuelle,
+            ParEnfant = parEnfant.ToList(),
+        };
+        await Contexte.Recompenses.InsertOneAsync(recompense);
+        return recompense;
+    }
+
+    // État d'une récompense Individuelle pour un enfant (élément de parEnfant).
+    protected static EtatRecompenseEnfant EtatPour(string enfantId, int prixActuel = 20, int stock = 1,
+        StatutRecompense statut = StatutRecompense.Disponible) => new()
+    {
+        EnfantId = enfantId, PrixActuel = prixActuel, Stock = stock, Statut = statut,
+    };
+
     protected async Task<Tache> RelireTache(string id)
         => await Contexte.Taches.Find(t => t.Id == id).SingleAsync();
 
