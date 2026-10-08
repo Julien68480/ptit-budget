@@ -1,5 +1,6 @@
 ﻿using System.Text.Json.Serialization;
 using Api.Identite;
+using Api.Routines;
 using Application.Recompenses;
 using Application.Taches;
 using Infrastructure;
@@ -20,6 +21,9 @@ builder.Services.AddScoped<ServiceTaches>();                // cas d'usage des t
 builder.Services.AddScoped<ServiceRealisations>();          // cas d'usage des réalisations, côté parent (US1)
 builder.Services.AddScoped<ServiceRecompenses>();           // cas d'usage des récompenses, côté enfant (US2)
 builder.Services.AddScoped<ServiceAchats>();                // cas d'usage des achats, côté parent (US2)
+builder.Services.AddScoped<ServiceBaissePrix>();            // routine de baisse de prix par inactivité (US2)
+if (!builder.Environment.IsEnvironment("Testing"))          // les tests déclenchent la routine par la route
+    builder.Services.AddHostedService<RoutineBaissePrix>(); // tâche de fond quotidienne
 
 var app = builder.Build();
 

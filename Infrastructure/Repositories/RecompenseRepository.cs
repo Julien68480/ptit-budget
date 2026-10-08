@@ -217,6 +217,48 @@ public class RecompenseRepository : IRecompenseRepository
             : apres.ParEnfant?.Single(e => e.EnfantId == enfantId).Stock;
     }
 
+    public async Task<List<Recompense>> ListerPourBaisse()
+    {
+        var filtre = Builders<Recompense>.Filter.Or(
+            Builders<Recompense>.Filter.And(
+                Builders<Recompense>.Filter.Eq(r => r.TypeRecompense, TypeRecompense.Commune),
+                Builders<Recompense>.Filter.Eq(r => r.Statut, StatutRecompense.Disponible)),
+            Builders<Recompense>.Filter.ElemMatch(r => r.ParEnfant, e => e.Statut == StatutRecompense.Disponible));
+
+        // Documents complets, achats compris : volume borné (une famille, quelques récompenses).
+        return await _context.Recompenses.Find(filtre).ToListAsync();
+    }
+
+    public async Task<bool> TenterBaisserPrix(string recompenseId, string? enfantId, int ancienPrix, int nouveauPrix)
+    {
+        FilterDefinition<Recompense> filtre;
+        UpdateDefinition<Recompense> miseAJour;
+
+        if (enfantId is null)
+        {
+            // Commune : prix à la racine. Conditions : encore Disponible ET prix encore celui qui a été lu
+            // (si un achat ou une validation est passé entre-temps, la baisse est simplement ignorée).
+            filtre = Builders<Recompense>.Filter.And(
+                Builders<Recompense>.Filter.Eq(r => r.Id, recompenseId),
+                Builders<Recompense>.Filter.Eq(r => r.Statut, StatutRecompense.Disponible),
+                Builders<Recompense>.Filter.Eq(r => r.PrixActuel, ancienPrix));
+            miseAJour = Builders<Recompense>.Update.Set(r => r.PrixActuel, nouveauPrix);
+        }
+        else
+        {
+            // Individuelle : l'entrée de cet enfant ($elemMatch : les trois conditions sur le même élément),
+            // modifiée via l'opérateur positionnel $ (un seul tableau en jeu ici, pas besoin d'arrayFilters).
+            filtre = Builders<Recompense>.Filter.And(
+                Builders<Recompense>.Filter.Eq(r => r.Id, recompenseId),
+                Builders<Recompense>.Filter.ElemMatch(r => r.ParEnfant,
+                    e => e.EnfantId == enfantId && e.Statut == StatutRecompense.Disponible && e.PrixActuel == ancienPrix));
+            miseAJour = Builders<Recompense>.Update.Set(r => r.ParEnfant!.FirstMatchingElement().PrixActuel, nouveauPrix);
+        }
+
+        var resultat = await _context.Recompenses.UpdateOneAsync(filtre, miseAJour.Set(r => r.UpdatedAt, DateTime.UtcNow));
+        return resultat.ModifiedCount == 1;
+    }
+
     public async Task<List<AchatEnAttente>> ListerAchatsEnAttente()
     {
         // Agrégation (page 6) : les achats sont embarqués dans les récompenses, il faut
