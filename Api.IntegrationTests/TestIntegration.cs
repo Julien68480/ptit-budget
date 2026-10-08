@@ -123,6 +123,28 @@ public abstract class TestIntegration : IClassFixture<FabriqueApi>, IAsyncLifeti
         EnfantId = enfantId, PrixActuel = prixActuel, Stock = stock, Statut = statut,
     };
 
+    // Achat déjà présent dans l'historique (Id renseigné à la main : sous-document).
+    protected static Achat Achat(string enfantId, int prixPaye, StatutAchat statut = StatutAchat.EnAttenteDeValidation) => new()
+    {
+        Id = NouvelId(), EnfantId = enfantId, DateAchat = DateTime.UtcNow, PrixPaye = prixPaye, Statut = statut,
+    };
+
+    protected async Task<Recompense> RelireRecompense(string id)
+        => await Contexte.Recompenses.Find(r => r.Id == id).SingleAsync();
+
+    // Vérifie qu'un achat refusé n'a rien modifié : stock, statut, état par enfant et historique.
+    protected async Task AssertRecompenseInchangee(Recompense avant)
+    {
+        var apres = await RelireRecompense(avant.Id);
+        Assert.Equal(avant.Stock, apres.Stock);
+        Assert.Equal(avant.Statut, apres.Statut);
+        Assert.Equal(avant.PrixActuel, apres.PrixActuel);
+        Assert.Equal(
+            avant.ParEnfant?.Select(e => (e.EnfantId, e.Stock, e.PrixActuel, e.Statut)),
+            apres.ParEnfant?.Select(e => (e.EnfantId, e.Stock, e.PrixActuel, e.Statut)));
+        Assert.Equal(avant.Achats.Count, apres.Achats.Count);
+    }
+
     protected async Task<Tache> RelireTache(string id)
         => await Contexte.Taches.Find(t => t.Id == id).SingleAsync();
 
