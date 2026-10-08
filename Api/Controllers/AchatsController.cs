@@ -1,3 +1,5 @@
+﻿using Api.Dtos;
+using Application.Recompenses;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Controllers;
@@ -6,10 +8,18 @@ namespace Api.Controllers;
 [Route("achat")]
 public class AchatsController : ControllerBase
 {
-    [HttpGet("en-attente")]
-    public IActionResult ListerAchatsEnAttente()
+    private readonly ServiceAchats _service;
+
+    public AchatsController(ServiceAchats service)
     {
-        return Ok();
+        _service = service;
+    }
+
+    [HttpGet("en-attente")]
+    public async Task<IActionResult> ListerAchatsEnAttente()
+    {
+        var achats = await _service.ListerEnAttente();
+        return Ok(achats.Select(AchatEnAttenteDto.Depuis));
     }
 
     [HttpPost("{id}/valider")]
