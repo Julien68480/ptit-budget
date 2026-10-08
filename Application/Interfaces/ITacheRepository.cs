@@ -31,4 +31,9 @@ public interface ITacheRepository
 
     // Diagnostic : statut actuel de la réalisation, ou null si elle n'existe pas.
     Task<StatutRealisation?> ObtenirStatutRealisation(string realisationId);
+
+    // Refus atomique : si la réalisation existe et est encore DeclareeFaite, la passe Refusee et
+    // décrémente le compteur ; une tâche Verrouillee repassée sous sa limite redevient Disponible
+    // (une tâche Desactivee le reste). Renvoie la réalisation refusée, ou null si rien n'a été modifié.
+    Task<Realisation?> TenterRefuser(string realisationId);
 }

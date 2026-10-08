@@ -32,8 +32,8 @@ public class ServiceRealisations
             // Échec : rien n'a été modifié, rien n'est crédité. Diagnostic de la cause.
             var statut = await _taches.ObtenirStatutRealisation(realisationId);
             return ResultatValidation.Echec(statut is null
-                ? ErreurValidation.RealisationIntrouvable
-                : ErreurValidation.DejaTraitee);
+                ? ErreurRealisation.RealisationIntrouvable
+                : ErreurRealisation.DejaTraitee);
         }
 
         // 2. Crédit du solde, seulement si l'étape 1 a réussi : jamais de double crédit.
@@ -42,5 +42,20 @@ public class ServiceRealisations
             ?? throw new InvalidOperationException($"Enfant introuvable pour la réalisation {realisationId}.");
 
         return ResultatValidation.Reussite(realisation, solde);
+    }
+
+    // Refus d'une réalisation par le parent : un seul document modifié (la tâche), aucun solde.
+    public async Task<ResultatRefus> Refuser(string realisationId)
+    {
+        // Tentative atomique (statut Refusee + compteur -1 + éventuel retour à Disponible)
+        var realisation = await _taches.TenterRefuser(realisationId);
+        if (realisation is not null)
+            return ResultatRefus.Reussite(realisation);
+
+        // Échec : rien n'a été modifié. Diagnostic de la cause (même logique que Valider).
+        var statut = await _taches.ObtenirStatutRealisation(realisationId);
+        return ResultatRefus.Echec(statut is null
+            ? ErreurRealisation.RealisationIntrouvable
+            : ErreurRealisation.DejaTraitee);
     }
 }
