@@ -85,7 +85,7 @@ public class TacheRepository : ITacheRepository
 
         return realisation;
     }
-
+    // le diagnostic de declarer, quand la déclaration a échoué.
     public async Task<Tache?> ObtenirSansHistorique(string tacheId)
     {
         return await _context.Taches
@@ -183,5 +183,41 @@ public class TacheRepository : ITacheRepository
             .FirstOrDefaultAsync();
 
         return tache?.Realisations.First(r => r.Id == realisationId).Statut;
+    }
+
+    public async Task<Realisation?> TenterRefuser(string realisationId)
+    {
+        // Étape 1, atomique : seulement si la réalisation est ENCORE DeclareeFaite.
+        // Statut de la réalisation ET compteur changent dans la même opération.
+        var filtre = Builders<Tache>.Filter.ElemMatch(t => t.Realisations,
+            r => r.Id == realisationId && r.Statut == StatutRealisation.DeclareeFaite);
+
+        var miseAJour = Builders<Tache>.Update
+            .Set(t => t.Realisations.FirstMatchingElement().Statut, StatutRealisation.Refusee)
+            .Inc(t => t.ExecutionFaite, -1)                       // l'exécution refusée ne compte plus
+            .Set(t => t.UpdatedAt, DateTime.UtcNow);
+
+        var tacheApres = await _context.Taches.FindOneAndUpdateAsync(filtre, miseAJour,
+            new FindOneAndUpdateOptions<Tache> { ReturnDocument = ReturnDocument.After });
+        if (tacheApres is null)
+        {
+            return null; // inexistante ou déjà traitée : rien n'a été modifié
+        }
+
+        // Étape 2 (option A, miroir de declarer) : une tâche Verrouillee repassée sous sa limite
+        // redevient Disponible. Conditionnelle : sans effet sur une tâche Desactivee, ni si la tâche
+        // a changé entre-temps.
+        if (tacheApres.Statut == StatutTache.Verrouillee && tacheApres.ExecutionFaite < tacheApres.ExecutionMax)
+        {
+            var filtreDeverrou = Builders<Tache>.Filter.And(
+                Builders<Tache>.Filter.Eq(t => t.Id, tacheApres.Id),
+                Builders<Tache>.Filter.Eq(t => t.Statut, StatutTache.Verrouillee),
+                Builders<Tache>.Filter.Where(t => t.ExecutionFaite < t.ExecutionMax));
+
+            await _context.Taches.UpdateOneAsync(filtreDeverrou,
+                Builders<Tache>.Update.Set(t => t.Statut, StatutTache.Disponible));
+        }
+
+        return tacheApres.Realisations.First(r => r.Id == realisationId);
     }
 }

@@ -109,8 +109,8 @@ public class RealisationsTests : TestIntegration
 
     // ===== POST /realisation/{id}/valider =====
 
-    // Arrange commun : Léa (solde 150), « Ranger sa chambre » (valeur 10, limite 1/1 atteinte,
-    // donc Verrouillee) et une réalisation de Léa en attente de validation.
+    // Arrange commun (valider et refuser) : Léa (solde 150), « Ranger sa chambre » (valeur 10,
+    // limite 1/1 atteinte, donc Verrouillee) et une réalisation de Léa (en attente par défaut).
     private async Task<(Enfant Lea, Tache Tache, Realisation Attente)> PreparerValidation(
         StatutRealisation statutRealisation = StatutRealisation.DeclareeFaite)
     {
@@ -176,7 +176,7 @@ public class RealisationsTests : TestIntegration
 
         // Assert : 400, réalisation toujours en attente, solde toujours 150
         await AssertErreur(reponse, HttpStatusCode.BadRequest, "Le bonus doit être un entier positif ou nul.");
-        await AssertValidationSansEffet(lea, tache, StatutRealisation.DeclareeFaite, solde: 150);
+        await AssertRealisationEtSolde(lea, tache, StatutRealisation.DeclareeFaite, solde: 150);
     }
 
     [Fact]
@@ -190,7 +190,7 @@ public class RealisationsTests : TestIntegration
 
         // Assert
         await AssertErreur(reponse, HttpStatusCode.NotFound, "Réalisation introuvable");
-        await AssertValidationSansEffet(lea, tache, StatutRealisation.DeclareeFaite, solde: 150);
+        await AssertRealisationEtSolde(lea, tache, StatutRealisation.DeclareeFaite, solde: 150);
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public class RealisationsTests : TestIntegration
 
         // Assert : 409, et le solde n'a été crédité qu'une seule fois
         await AssertErreur(reponse, HttpStatusCode.Conflict, "Réalisation déjà validée ou refusée");
-        await AssertValidationSansEffet(lea, tache, StatutRealisation.Validee, solde: 160);
+        await AssertRealisationEtSolde(lea, tache, StatutRealisation.Validee, solde: 160);
     }
 
     [Fact]
@@ -220,7 +220,7 @@ public class RealisationsTests : TestIntegration
 
         // Assert : 409, pas de crédit
         await AssertErreur(reponse, HttpStatusCode.Conflict, "Réalisation déjà validée ou refusée");
-        await AssertValidationSansEffet(lea, tache, StatutRealisation.Refusee, solde: 150);
+        await AssertRealisationEtSolde(lea, tache, StatutRealisation.Refusee, solde: 150);
     }
 
     [Fact]
@@ -235,7 +235,7 @@ public class RealisationsTests : TestIntegration
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, reponse.StatusCode);
         Assert.Equal("application/problem+json", reponse.Content.Headers.ContentType?.MediaType);
-        await AssertValidationSansEffet(lea, tache, StatutRealisation.DeclareeFaite, solde: 150);
+        await AssertRealisationEtSolde(lea, tache, StatutRealisation.DeclareeFaite, solde: 150);
     }
 
     [Theory]
@@ -253,11 +253,140 @@ public class RealisationsTests : TestIntegration
         // Assert : 400 ProblemDetails, réalisation toujours en attente, solde toujours 150
         Assert.Equal(HttpStatusCode.BadRequest, reponse.StatusCode);
         Assert.Equal("application/problem+json", reponse.Content.Headers.ContentType?.MediaType);
-        await AssertValidationSansEffet(lea, tache, StatutRealisation.DeclareeFaite, solde: 150);
+        await AssertRealisationEtSolde(lea, tache, StatutRealisation.DeclareeFaite, solde: 150);
     }
 
-    // Vérifie l'état des deux documents après une validation refusée (ou rejouée).
-    private async Task AssertValidationSansEffet(Enfant lea, Tache tache, StatutRealisation statutAttendu, int solde)
+    // ===== POST /realisation/{id}/refuser =====
+
+    [Fact]
+    public async Task F01_Refuser_DecrementeLeCompteurEtRendLaTacheDisponible()
+    {
+        // Arrange : tâche 1/1 Verrouillee, réalisation de Léa en attente, solde 150
+        var (lea, tache, attente) = await PreparerValidation();
+
+        // Act
+        var reponse = await Client.PostAsync($"/realisation/{attente.Id}/refuser", null);
+
+        // Assert réponse : 200 { id, statut: Refusee }
+        Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
+        var corps = await reponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(attente.Id, corps.GetProperty("id").GetString());
+        Assert.Equal("Refusee", corps.GetProperty("statut").GetString());
+
+        // Assert base : réalisation refusée, compteur 0/1, tâche redevenue Disponible, solde inchangé
+        var tacheApres = await RelireTache(tache.Id);
+        Assert.Equal(StatutRealisation.Refusee, Assert.Single(tacheApres.Realisations).Statut);
+        Assert.Equal(0, tacheApres.ExecutionFaite);
+        Assert.Equal(StatutTache.Disponible, tacheApres.Statut);
+        Assert.Equal(150, (await RelireEnfant(lea.Id)).Solde);
+    }
+
+    [Fact]
+    public async Task F02_Refuser_NeToucheQueLaRealisationVisee()
+    {
+        // Arrange : tâche 2/3 Disponible, 2 réalisations de Léa en attente
+        var lea = await InsererEnfant("Léa", solde: 150);
+        var refusee = Realisation(lea.Id, StatutRealisation.DeclareeFaite);
+        var autre = Realisation(lea.Id, StatutRealisation.DeclareeFaite);
+        var tache = await InsererTache(TypeTache.Individuelle, lea.Id, executionMax: 3, executionFaite: 2,
+            realisations: new[] { refusee, autre });
+
+        // Act : refus de la première uniquement
+        var reponse = await Client.PostAsync($"/realisation/{refusee.Id}/refuser", null);
+
+        // Assert : compteur 1/3, toujours Disponible, l'autre réalisation toujours en attente
+        Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
+        var tacheApres = await RelireTache(tache.Id);
+        Assert.Equal(1, tacheApres.ExecutionFaite);
+        Assert.Equal(StatutTache.Disponible, tacheApres.Statut);
+        Assert.Equal(StatutRealisation.Refusee, tacheApres.Realisations.Single(r => r.Id == refusee.Id).Statut);
+        Assert.Equal(StatutRealisation.DeclareeFaite, tacheApres.Realisations.Single(r => r.Id == autre.Id).Statut);
+    }
+
+    [Fact]
+    public async Task F03_Refuser_TacheDesactivee_DecrementeMaisResteDesactivee()
+    {
+        // Arrange : tâche 1/1 mise hors saison après la déclaration, réalisation en attente
+        var lea = await InsererEnfant("Léa", solde: 150);
+        var attente = Realisation(lea.Id, StatutRealisation.DeclareeFaite);
+        var tache = await InsererTache(TypeTache.Individuelle, lea.Id, StatutTache.Desactivee,
+            executionMax: 1, executionFaite: 1, realisations: attente);
+
+        // Act
+        var reponse = await Client.PostAsync($"/realisation/{attente.Id}/refuser", null);
+
+        // Assert : compteur 0/1, mais une tâche hors saison n'est jamais réactivée par un refus
+        Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
+        var tacheApres = await RelireTache(tache.Id);
+        Assert.Equal(0, tacheApres.ExecutionFaite);
+        Assert.Equal(StatutTache.Desactivee, tacheApres.Statut);
+    }
+
+    [Fact]
+    public async Task F04_Refuser_RealisationInexistante_Renvoie404()
+    {
+        // Arrange : une réalisation existe, mais on en refuse une autre (id inconnu)
+        var (lea, tache, _) = await PreparerValidation();
+
+        // Act
+        var reponse = await Client.PostAsync($"/realisation/{NouvelId()}/refuser", null);
+
+        // Assert : 404, tâche et solde inchangés
+        await AssertErreur(reponse, HttpStatusCode.NotFound, "Réalisation introuvable");
+        await AssertTacheInchangee(tache);
+        await AssertRealisationEtSolde(lea, tache, StatutRealisation.DeclareeFaite, solde: 150);
+    }
+
+    [Fact]
+    public async Task F05_Refuser_DeuxFois_Renvoie409EtNeDecrementeQuUneFois()
+    {
+        // Arrange : premier refus réussi (1/1 → 0/1)
+        var (lea, tache, attente) = await PreparerValidation();
+        var premier = await Client.PostAsync($"/realisation/{attente.Id}/refuser", null);
+        Assert.Equal(HttpStatusCode.OK, premier.StatusCode);
+
+        // Act : deuxième refus de la même réalisation (double clic)
+        var reponse = await Client.PostAsync($"/realisation/{attente.Id}/refuser", null);
+
+        // Assert : 409, compteur à 0 et pas à -1
+        await AssertErreur(reponse, HttpStatusCode.Conflict, "Réalisation déjà validée ou refusée");
+        Assert.Equal(0, (await RelireTache(tache.Id)).ExecutionFaite);
+        await AssertRealisationEtSolde(lea, tache, StatutRealisation.Refusee, solde: 150);
+    }
+
+    [Fact]
+    public async Task F06_Refuser_RealisationValidee_Renvoie409()
+    {
+        // Arrange : la réalisation a déjà été validée
+        var (lea, tache, attente) = await PreparerValidation(StatutRealisation.Validee);
+
+        // Act
+        var reponse = await Client.PostAsync($"/realisation/{attente.Id}/refuser", null);
+
+        // Assert : 409, toujours validée, compteur et statut de la tâche inchangés
+        await AssertErreur(reponse, HttpStatusCode.Conflict, "Réalisation déjà validée ou refusée");
+        await AssertTacheInchangee(tache);
+        await AssertRealisationEtSolde(lea, tache, StatutRealisation.Validee, solde: 150);
+    }
+
+    [Fact]
+    public async Task F07_Refuser_IdentifiantInvalide_Renvoie400()
+    {
+        // Arrange
+        var (lea, tache, _) = await PreparerValidation();
+
+        // Act
+        var reponse = await Client.PostAsync("/realisation/abc/refuser", null);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, reponse.StatusCode);
+        Assert.Equal("application/problem+json", reponse.Content.Headers.ContentType?.MediaType);
+        await AssertTacheInchangee(tache);
+        await AssertRealisationEtSolde(lea, tache, StatutRealisation.DeclareeFaite, solde: 150);
+    }
+
+    // Vérifie l'état des deux documents : statut de la réalisation et solde de l'enfant.
+    private async Task AssertRealisationEtSolde(Enfant lea, Tache tache, StatutRealisation statutAttendu, int solde)
     {
         var realisation = Assert.Single((await RelireTache(tache.Id)).Realisations);
         Assert.Equal(statutAttendu, realisation.Statut);
