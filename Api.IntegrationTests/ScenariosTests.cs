@@ -78,6 +78,96 @@ public class ScenariosTests : TestIntegration
         Assert.Equal(StatutRealisation.Refusee, tacheFinale.Realisations.Single(r => r.Id == idDeuxieme).Statut);
     }
 
+    [Fact]
+    public async Task S02_ParcoursUS2_AcheterValiderRefuser()
+    {
+        // ===== Arrange : Léa et Tom (100 points chacun), « Soirée cinéma » (Commune, 40, hausse 5, max 60, stock 2)
+        var lea = await InsererEnfant("Léa", solde: 100);
+        var tom = await InsererEnfant("Tom", solde: 100);
+        var cinema = new Domain.Entites.Recompense
+        {
+            Titre = "Soirée cinéma", TypeRecompense = TypeRecompense.Commune,
+            PrixMin = 30, PrixMax = 60, TauxAugmentation = 5,
+            PrixActuel = 40, Stock = 2, Statut = StatutRecompense.Disponible,
+        };
+        await Contexte.Recompenses.InsertOneAsync(cinema);
+        var clientLea = ClientEnfant(lea.Id);
+        var clientTom = ClientEnfant(tom.Id);
+
+        // ===== 1. Léa voit la récompense, disponible, 40 points, stock 2
+        var vue = Assert.Single(await LireListe(await clientLea.GetAsync("/recompense")));
+        Assert.Equal("Disponible", vue.GetProperty("statut").GetString());
+        Assert.Equal(40, vue.GetProperty("prixActuel").GetInt32());
+        Assert.Equal(2, vue.GetProperty("stock").GetInt32());
+
+        // ===== 2. Léa l'achète : débitée de 40, stock 1
+        var achatLea = await clientLea.PostAsync($"/recompense/{cinema.Id}/acheter", null);
+        Assert.Equal(HttpStatusCode.OK, achatLea.StatusCode);
+        var corpsLea = await achatLea.Content.ReadFromJsonAsync<JsonElement>();
+        var idAchatLea = corpsLea.GetProperty("id").GetString();
+        Assert.Equal(40, corpsLea.GetProperty("prixPaye").GetInt32());
+        Assert.Equal(60, corpsLea.GetProperty("soldeEnfant").GetInt32());
+        Assert.Equal(1, corpsLea.GetProperty("stockRestant").GetInt32());
+
+        // ===== 3. Tom la voit verrouillée ; s'il tente quand même : 409, et son solde est intact (remboursé)
+        vue = Assert.Single(await LireListe(await clientTom.GetAsync("/recompense")));
+        Assert.Equal("Verrouillee", vue.GetProperty("statut").GetString());
+        var tentativeTom = await clientTom.PostAsync($"/recompense/{cinema.Id}/acheter", null);
+        await AssertErreur(tentativeTom, HttpStatusCode.Conflict,
+            "Cette récompense est déjà en cours d'achat par un autre enfant, réessayez plus tard.");
+        Assert.Equal(100, (await RelireEnfant(tom.Id)).Solde);
+
+        // ===== 4. Le parent voit uniquement l'achat de Léa en attente
+        var enAttente = Assert.Single(await LireListe(await Client.GetAsync("/achat/en-attente")));
+        Assert.Equal(idAchatLea, enAttente.GetProperty("id").GetString());
+        Assert.Equal("Léa", enAttente.GetProperty("enfant").GetProperty("prenom").GetString());
+
+        // ===== 5. Le parent valide la délivrance : le prix monte à 45
+        var validation = await Client.PostAsync($"/achat/{idAchatLea}/valider", null);
+        Assert.Equal(HttpStatusCode.OK, validation.StatusCode);
+        Assert.Equal(45, (await validation.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("nouveauPrix").GetInt32());
+
+        // ===== 6. Tom l'achète à son tour, au nouveau prix : 45, stock 0
+        var achatTom = await clientTom.PostAsync($"/recompense/{cinema.Id}/acheter", null);
+        Assert.Equal(HttpStatusCode.OK, achatTom.StatusCode);
+        var corpsTom = await achatTom.Content.ReadFromJsonAsync<JsonElement>();
+        var idAchatTom = corpsTom.GetProperty("id").GetString();
+        Assert.Equal(45, corpsTom.GetProperty("prixPaye").GetInt32());
+        Assert.Equal(55, corpsTom.GetProperty("soldeEnfant").GetInt32());
+        Assert.Equal(0, corpsTom.GetProperty("stockRestant").GetInt32());
+
+        // ===== 7. Le parent refuse la délivrance à Tom : remboursé de 45, stock 1
+        var refus = await Client.PostAsync($"/achat/{idAchatTom}/refuser", null);
+        Assert.Equal(HttpStatusCode.OK, refus.StatusCode);
+        var corpsRefus = await refus.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(100, corpsRefus.GetProperty("soldeEnfant").GetInt32());
+        Assert.Equal(1, corpsRefus.GetProperty("stockRestant").GetInt32());
+
+        // ===== 8. Léa revoit la récompense : 45 (pas de hausse après un refus), stock 1, disponible
+        vue = Assert.Single(await LireListe(await clientLea.GetAsync("/recompense")));
+        Assert.Equal(45, vue.GetProperty("prixActuel").GetInt32());
+        Assert.Equal(1, vue.GetProperty("stock").GetInt32());
+        Assert.Equal("Disponible", vue.GetProperty("statut").GetString());
+
+        // ===== 9. Plus rien n'attend le parent
+        Assert.Empty(await LireListe(await Client.GetAsync("/achat/en-attente")));
+
+        // ===== Assert final : l'état de la base raconte tout le parcours
+        var finale = await RelireRecompense(cinema.Id);
+        Assert.Equal(45, finale.PrixActuel);
+        Assert.Equal(1, finale.Stock);
+        Assert.Equal(StatutRecompense.Disponible, finale.Statut);
+        Assert.Equal(2, finale.Achats.Count);   // la tentative refusée de Tom (étape 3) n'a créé aucun achat
+        var achatFinalLea = finale.Achats.Single(a => a.Id == idAchatLea);
+        Assert.Equal(StatutAchat.Validee, achatFinalLea.Statut);
+        Assert.Equal(40, achatFinalLea.PrixPaye);
+        var achatFinalTom = finale.Achats.Single(a => a.Id == idAchatTom);
+        Assert.Equal(StatutAchat.Refusee, achatFinalTom.Statut);
+        Assert.Equal(45, achatFinalTom.PrixPaye);
+        Assert.Equal(60, (await RelireEnfant(lea.Id)).Solde);
+        Assert.Equal(100, (await RelireEnfant(tom.Id)).Solde);
+    }
+
     private static async Task<List<JsonElement>> LireListe(HttpResponseMessage reponse)
     {
         Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
