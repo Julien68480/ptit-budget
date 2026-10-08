@@ -16,6 +16,14 @@ builder.Services.AddEndpointsApiExplorer();                 // permet à Swagger
 builder.Services.AddSwaggerGen(options =>                  // génère la documentation Swagger
     options.OperationFilter<EnTeteEnfantSwagger>());        // PROVISOIRE : champ X-Enfant-Id (FR403-773)
 builder.Services.AddHealthChecks();                         // service de vérification de l'état de santé
+builder.Services.AddProblemDetails(options =>               // erreurs non prévues au format ProblemDetails (page 5)
+    options.CustomizeProblemDetails = contexte =>
+    {
+        // 500 = erreur non prévue (ex. MongoDB injoignable) : message neutre, aucun détail technique
+        // (adresse de la base, trace...) n'est renvoyé au client ; l'exception reste dans les logs.
+        if (contexte.ProblemDetails.Status == StatusCodes.Status500InternalServerError)
+            contexte.ProblemDetails.Title = "Service momentanément indisponible, réessayez plus tard.";
+    });
 builder.Services.AddInfrastructure(builder.Configuration);  // branche MongoDB (lit MONGODB_URI) sur le DI
 builder.Services.AddScoped<ServiceTaches>();                // cas d'usage des tâches (US1)
 builder.Services.AddScoped<ServiceRealisations>();          // cas d'usage des réalisations, côté parent (US1)
@@ -28,6 +36,7 @@ if (!builder.Environment.IsEnvironment("Testing"))          // les tests déclen
 var app = builder.Build();
 
 // --- 2. Pipeline de traitement des requêtes ---
+app.UseExceptionHandler();                                  // en premier : attrape toute exception non prévue → 500 ProblemDetails
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();                                       // expose la description JSON de l'API
