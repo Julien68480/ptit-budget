@@ -18,4 +18,8 @@ public interface IRecompenseRepository
     // Renvoie l'achat créé et le stock restant, ou null si une condition n'est pas remplie
     // (dans ce cas, rien n'a été modifié).
     Task<AchatReserve?> TenterReserver(string recompenseId, TypeRecompense type, string enfantId, int prix);
+
+    // Achats EnAttenteDeValidation de toutes les récompenses, avec le prénom de l'enfant,
+    // du plus ancien au plus récent (agrégation côté MongoDB).
+    Task<List<AchatEnAttente>> ListerAchatsEnAttente();
 }

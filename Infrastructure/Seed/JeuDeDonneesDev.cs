@@ -39,6 +39,9 @@ public static class JeuDeDonneesDev
     public const string IdBonbons = "6700000000000000000000e3";
     public const string IdSortiePiscine = "6700000000000000000000e4";
 
+    // Achats déjà présents (…f)
+    public const string IdAchatBonbonsEnAttente = "6700000000000000000000f1";
+
     public static async Task InitialiserSiVide(MongoDbContext contexte)
     {
         // Déjà initialisée : on ne touche jamais à des données existantes.
@@ -111,7 +114,9 @@ public static class JeuDeDonneesDev
                 },
                 UpdatedAt = maintenant,
             },
-            // Individuelle d'Arya seulement : invisible pour Hanaé (L-02)
+            // Individuelle d'Arya seulement : invisible pour Hanaé (L-02).
+            // Arya l'a déjà achetée (10 points, déjà débités de son solde) : achat en attente de
+            // délivrance, visible dans GET /achat/en-attente ; son entrée est verrouillée (409 si elle la rachète).
             new Recompense
             {
                 Id = IdBonbons, Titre = "Bonbons", TypeRecompense = TypeRecompense.Individuelle,
@@ -119,7 +124,12 @@ public static class JeuDeDonneesDev
                 FrequenceReinitialisationStock = FrequenceReinitialisationStock.Hebdomadaire, StockMax = 2,
                 ParEnfant = new List<EtatRecompenseEnfant>
                 {
-                    new() { EnfantId = IdArya, PrixActuel = 10, Stock = 2, Statut = StatutRecompense.Disponible },
+                    new() { EnfantId = IdArya, PrixActuel = 10, Stock = 1, Statut = StatutRecompense.Verrouillee },
+                },
+                Achats = new List<Achat>
+                {
+                    new() { Id = IdAchatBonbonsEnAttente, EnfantId = IdArya, DateAchat = maintenant.AddHours(-2),
+                            PrixPaye = 10, Statut = StatutAchat.EnAttenteDeValidation },
                 },
                 UpdatedAt = maintenant,
             },
