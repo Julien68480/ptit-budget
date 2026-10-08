@@ -36,4 +36,12 @@ public interface IRecompenseRepository
     // et déverrouille (racine si Commune, entrée parEnfant de l'acheteur si Individuelle) ; prix inchangé.
     // Renvoie le stock restant, ou null si rien n'a été modifié.
     Task<int?> TenterRefuserAchat(string recompenseId, string achatId, TypeRecompense type, string enfantId);
+
+    // Récompenses candidates à la baisse d'inactivité : Communes Disponible et Individuelles ayant au moins
+    // une entrée Disponible, AVEC leurs achats (la date du dernier achat décide de l'inactivité).
+    Task<List<Recompense>> ListerPourBaisse();
+
+    // Baisse conditionnelle : seulement si le prix est ENCORE celui qui a été lu et la récompense (ou l'entrée
+    // de l'enfant, si enfantId est renseigné) ENCORE Disponible. Renvoie false si rien n'a été modifié.
+    Task<bool> TenterBaisserPrix(string recompenseId, string? enfantId, int ancienPrix, int nouveauPrix);
 }
