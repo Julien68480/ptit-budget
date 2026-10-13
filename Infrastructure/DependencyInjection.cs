@@ -4,6 +4,7 @@ using MongoDB.Driver;
 using Application.Interfaces;
 using Infrastructure.Repositories;
 using Infrastructure.Mapping;
+using Infrastructure.Securite;
 
 namespace Infrastructure;
 
@@ -50,6 +51,9 @@ public static class DependencyInjection
         services.AddScoped<IEnfantRepository, EnfantRepository>();
         services.AddScoped<ITacheRepository, TacheRepository>();
         services.AddScoped<IRecompenseRepository, RecompenseRepository>();
+
+        // Hacheur sans état : une seule instance suffit pour toute l'application.
+        services.AddSingleton<IHacheurMotDePasse, HacheurMotDePasse>();
 
         return services;
     }
