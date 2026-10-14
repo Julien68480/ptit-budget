@@ -11,6 +11,8 @@ using Infrastructure.Seed;
 using Application.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Threading.RateLimiting;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -63,6 +65,38 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
 builder.Services.AddAuthorization(options =>
     options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
+// Limitation des tentatives de login (décisions du 14/10/2026) : au-delà de N essais par minute
+// depuis la même adresse IP, 429 avant même d'entrer dans le controller (le mot de passe n'est pas
+// vérifié, bcrypt ne tourne pas). Compteur en mémoire : remis à zéro au redémarrage, une seule
+// instance de l'API (limite acceptée pour le MVP, page 11). Appliquée au login seul ([EnableRateLimiting]).
+var essaisLoginParMinute = int.TryParse(builder.Configuration["LOGIN_ESSAIS_PAR_MINUTE"], out var essais) ? essais : 5;
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddPolicy("login", contexte => RateLimitPartition.GetFixedWindowLimiter(
+        contexte.Connection.RemoteIpAddress?.ToString() ?? "adresse-inconnue",   // un compteur par IP
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = essaisLoginParMinute,
+            Window = TimeSpan.FromMinutes(1),   // fenêtre fixe : compteur remis à zéro chaque minute
+            QueueLimit = 0,                      // pas de file d'attente : refus immédiat
+        }));
+
+    // Refus : 429 au format ProblemDetails, comme les autres erreurs (page 5), et l'en-tête Retry-After
+    // (secondes avant la fin de la fenêtre) pour que l'application puisse afficher un compte à rebours.
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (refus, annulation) =>
+    {
+        if (refus.Lease.TryGetMetadata(MetadataName.RetryAfter, out var attente))
+            refus.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(attente.TotalSeconds)).ToString();
+
+        await refus.HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>().WriteAsync(new ProblemDetailsContext
+        {
+            HttpContext = refus.HttpContext,
+            ProblemDetails = { Status = StatusCodes.Status429TooManyRequests, Title = "Trop de tentatives, réessayez dans une minute" },
+        });
+    };
+});
+
 builder.Services.AddScoped<ServiceConnexion>();             // cas d'usage du login (étape 9)
 builder.Services.AddScoped<ServiceComptes>();               // création des comptes enfants par le parent (étape 9)
 builder.Services.AddHostedService<CreationIndexMongo>();    // index unique sur pseudo, créé au démarrage (aussi en Testing)
@@ -99,6 +133,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();                                  // redirige HTTP vers HTTPS
+app.UseRateLimiter();                                       // 0. trop d'essais ? (seulement les routes marquées [EnableRateLimiting])
 app.UseAuthentication();                                   // 1. qui appelle ? (lit et vérifie le token)
 app.UseAuthorization();                                    // 2. a-t-il le droit ? (rôle) — toujours APRÈS l'authentification
 app.MapControllers();                                       // construit la table de routage depuis les controllers

@@ -2,6 +2,7 @@
 using Application.Connexion;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Api.Controllers;
 
@@ -19,6 +20,7 @@ public class AuthController : ControllerBase
     // Seule route accessible sans token : c'est elle qui le fournit.
     // Ne jamais logger le body (mot de passe) ni le token renvoyé.
     [AllowAnonymous]
+    [EnableRateLimiting("login")]   // 5 essais par minute et par IP (Program.cs), puis 429
     [HttpPost("login")]
     public async Task<IActionResult> SeConnecter(DemandeConnexionDto demande)
     {

@@ -36,6 +36,10 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://0.0.0.0:8080
+      # Certaines modifications (signature d'une interface, Program.cs...) ne peuvent pas être
+      # rechargées à chaud : dotnet watch demande alors « redémarrer ? (y/n) », question à
+      # laquelle personne ne répond dans un conteneur. Avec ce réglage, il redémarre tout seul.
+      DOTNET_WATCH_RESTART_ON_RUDE_EDIT: "true"
       # Mots de passe des comptes du jeu de dev (julien, arya, hanae), hachés au démarrage.
       # Uniquement en dev : jamais en test ni en prod.
       MDP_DEV_JULIEN: ${MDP_DEV_JULIEN}
