@@ -1,6 +1,7 @@
 ﻿using System.Text.Json.Serialization;
 using Api.Identite;
 using Api.Routines;
+using Application.Connexion;
 using Application.Recompenses;
 using Application.Taches;
 using Infrastructure;
@@ -25,6 +26,7 @@ builder.Services.AddProblemDetails(options =>               // erreurs non prév
             contexte.ProblemDetails.Title = "Service momentanément indisponible, réessayez plus tard.";
     });
 builder.Services.AddInfrastructure(builder.Configuration);  // branche MongoDB (lit MONGODB_URI) sur le DI
+builder.Services.AddScoped<ServiceConnexion>();             // cas d'usage du login (étape 9)
 builder.Services.AddScoped<ServiceTaches>();                // cas d'usage des tâches (US1)
 builder.Services.AddScoped<ServiceRealisations>();          // cas d'usage des réalisations, côté parent (US1)
 builder.Services.AddScoped<ServiceRecompenses>();           // cas d'usage des récompenses, côté enfant (US2)

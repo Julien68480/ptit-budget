@@ -13,6 +13,10 @@ public abstract class Utilisateur
     public string Nom { get; set; } = string.Empty;
     public string Prenom { get; set; } = string.Empty;
 
+    // Pseudo stocké et comparé sans espaces autour et en minuscules : « Arya » et « arya » sont le même compte.
+    // Même règle à la création du compte (POST /enfant) et au login, sinon un compte créé ne pourrait plus se connecter.
+    public static string NormaliserPseudo(string pseudo) => pseudo.Trim().ToLowerInvariant();
+
     // Dérivé du type réel de l'objet : impossible d'avoir un Enfant avec Role = Parent.
     public abstract Role Role { get; }
 }

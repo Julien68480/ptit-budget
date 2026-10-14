@@ -56,4 +56,13 @@ public class HachageTests : IClassFixture<FabriqueApi>
 
         Assert.False(_hacheur.Verifier(hash, essai));
     }
+
+    [Theory]
+    [InlineData("")]              // compte du jeu de dev sans mot de passe
+    [InlineData("pas-un-hash")]   // valeur corrompue ou écrite à la main en base
+    public void H05_Verifier_EmpreinteInvalide_RenvoieFauxSansException(string empreinte)
+    {
+        // bcrypt lève une exception sur une empreinte illisible : le port promet « faux », jamais d'exception
+        Assert.False(_hacheur.Verifier(empreinte, "chat123"));
+    }
 }

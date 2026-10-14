@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Application.Interfaces;
 using Domain;
 using Domain.Entites;
 using Infrastructure;
@@ -88,6 +89,20 @@ public abstract class TestIntegration : IClassFixture<FabriqueApi>, IAsyncLifeti
         var enfant = new Enfant { Pseudo = prenom.ToLowerInvariant(), Prenom = prenom, Nom = "Test", Solde = solde };
         await Contexte.Enfants.InsertOneAsync(enfant);
         return enfant;
+    }
+
+    // Insère un utilisateur qui peut se connecter (Arrange) : le mot de passe est haché
+    // par le vrai hacheur de l'API, comme le fera POST /enfant. Jamais de hash écrit à la main.
+    protected async Task<Utilisateur> InsererUtilisateur(Role role, string pseudo, string mdp)
+    {
+        var hacheur = _fabrique.Services.GetRequiredService<IHacheurMotDePasse>();
+        Utilisateur utilisateur = role == Role.Parent ? new Parent() : new Enfant();
+        utilisateur.Pseudo = pseudo;
+        utilisateur.Mdp = hacheur.Hacher(mdp);
+        utilisateur.Nom = "Test";
+        utilisateur.Prenom = pseudo;
+        await Contexte.Utilisateurs.InsertOneAsync(utilisateur);
+        return utilisateur;
     }
 
     // Insère une récompense Commune en base (Arrange) : prix, stock et statut à la racine.
