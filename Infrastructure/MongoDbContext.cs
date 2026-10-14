@@ -25,4 +25,11 @@ public class MongoDbContext
 
     public IMongoCollection<Tache> Taches => _database.GetCollection<Tache>("taches");
     public IMongoCollection<Recompense> Recompenses => _database.GetCollection<Recompense>("recompenses");
+
+    // Index unique sur utilisateurs.pseudo (page 6) : deux comptes ne peuvent jamais avoir le même pseudo,
+    // même créés au même instant. Idempotent : recréer un index identique ne fait rien.
+    public Task CreerIndexAsync(CancellationToken annulation = default)
+        => Utilisateurs.Indexes.CreateOneAsync(new CreateIndexModel<Utilisateur>(
+            Builders<Utilisateur>.IndexKeys.Ascending(u => u.Pseudo),
+            new CreateIndexOptions { Unique = true, Name = "pseudo_unique" }), cancellationToken: annulation);
 }

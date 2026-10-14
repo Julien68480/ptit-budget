@@ -1,5 +1,7 @@
 ﻿using System.Text.Json.Serialization;
+using Api.Demarrage;
 using Api.Routines;
+using Application.Comptes;
 using Application.Connexion;
 using Application.Recompenses;
 using Application.Taches;
@@ -62,6 +64,8 @@ builder.Services.AddAuthorization(options =>
     options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
 builder.Services.AddScoped<ServiceConnexion>();             // cas d'usage du login (étape 9)
+builder.Services.AddScoped<ServiceComptes>();               // création des comptes enfants par le parent (étape 9)
+builder.Services.AddHostedService<CreationIndexMongo>();    // index unique sur pseudo, créé au démarrage (aussi en Testing)
 builder.Services.AddScoped<ServiceTaches>();                // cas d'usage des tâches (US1)
 builder.Services.AddScoped<ServiceRealisations>();          // cas d'usage des réalisations, côté parent (US1)
 builder.Services.AddScoped<ServiceRecompenses>();           // cas d'usage des récompenses, côté enfant (US2)

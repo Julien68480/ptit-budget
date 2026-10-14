@@ -17,7 +17,7 @@ public class SecuriteTests : TestIntegration
     // Id valide mais inexistant : si la sécurité laissait passer, la route répondrait 404, pas 401/403.
     private static readonly string IdQuelconque = MongoDB.Bson.ObjectId.GenerateNewId().ToString();
 
-    // TOUTES les routes protégées, avec le rôle qu'elles exigent (page 5).
+    // TOUTES les routes protégées (12), avec le rôle qu'elles exigent (page 5).
     // Une route ajoutée à l'API doit être ajoutée ici : elle hérite alors de tous les tests Z-xx.
     public static TheoryData<string, string, string> Routes => new()
     {
@@ -32,6 +32,7 @@ public class SecuriteTests : TestIntegration
         { "POST", $"/achat/{IdQuelconque}/valider", "Parent" },
         { "POST", $"/achat/{IdQuelconque}/refuser", "Parent" },
         { "POST", "/recompense/baisse-inactivite", "Parent" },
+        { "POST", "/enfant", "Parent" },
     };
 
     private static Task<HttpResponseMessage> Appeler(HttpClient client, string methode, string url)
