@@ -36,6 +36,11 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://0.0.0.0:8080
+      # Mots de passe des comptes du jeu de dev (julien, arya, hanae), hachés au démarrage.
+      # Uniquement en dev : jamais en test ni en prod.
+      MDP_DEV_JULIEN: ${MDP_DEV_JULIEN}
+      MDP_DEV_ARYA: ${MDP_DEV_ARYA}
+      MDP_DEV_HANAE: ${MDP_DEV_HANAE}
 
 volumes:
   mongo_dev:

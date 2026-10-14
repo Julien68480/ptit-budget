@@ -1,5 +1,4 @@
 ﻿using System.Text.Json.Serialization;
-using Api.Identite;
 using Api.Routines;
 using Application.Connexion;
 using Application.Recompenses;
@@ -7,8 +6,10 @@ using Application.Taches;
 using Infrastructure;
 using Infrastructure.Securite;
 using Infrastructure.Seed;
+using Application.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,7 +19,21 @@ builder.Services.AddControllers()                           // active les contro
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddEndpointsApiExplorer();                 // permet à Swagger de découvrir les routes
 builder.Services.AddSwaggerGen(options =>                  // génère la documentation Swagger
-    options.OperationFilter<EnTeteEnfantSwagger>());        // PROVISOIRE : champ X-Enfant-Id (FR403-773)
+{
+    // Bouton « Authorize » : on y colle le token obtenu par POST /auth/login ; Swagger l'envoie
+    // ensuite dans l'en-tête Authorization: Bearer <token> de chaque requête.
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        Description = "Token renvoyé par POST /auth/login (coller le token seul, sans le mot « Bearer »).",
+    });
+    options.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        { new OpenApiSecurityScheme { Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" } }, Array.Empty<string>() },
+    });
+});
 builder.Services.AddHealthChecks();                         // service de vérification de l'état de santé
 builder.Services.AddProblemDetails(options =>               // erreurs non prévues au format ProblemDetails (page 5)
     options.CustomizeProblemDetails = contexte =>
@@ -68,7 +83,15 @@ if (app.Environment.IsDevelopment())
     // Jeu de données de dev pour les tests manuels (FR403-787) : uniquement en Development,
     // et seulement si la base est vide (jamais en Testing ni en prod).
     using var scope = app.Services.CreateScope();
-    await JeuDeDonneesDev.InitialiserSiVide(scope.ServiceProvider.GetRequiredService<MongoDbContext>());
+    var contexte = scope.ServiceProvider.GetRequiredService<MongoDbContext>();
+    await JeuDeDonneesDev.InitialiserSiVide(contexte);
+
+    // Mots de passe des comptes de dev, lus dans .env.dev (jamais dans le dépôt) et hachés.
+    // Ne remplit que les comptes encore sans mot de passe : une base de dev existante est complétée.
+    var manquantes = await JeuDeDonneesDev.CompleterMotsDePasse(
+        contexte, scope.ServiceProvider.GetRequiredService<IHacheurMotDePasse>(), app.Configuration);
+    foreach (var variable in manquantes)                    // jamais la valeur, seulement le nom
+        app.Logger.LogWarning("{Variable} absente de .env.dev : ce compte de dev ne pourra pas se connecter.", variable);
 }
 
 app.UseHttpsRedirection();                                  // redirige HTTP vers HTTPS

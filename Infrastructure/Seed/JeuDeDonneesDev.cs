@@ -1,5 +1,7 @@
-﻿using Domain;
+﻿using Application.Interfaces;
+using Domain;
 using Domain.Entites;
+using Microsoft.Extensions.Configuration;
 using MongoDB.Driver;
 
 namespace Infrastructure.Seed;
@@ -50,8 +52,8 @@ public static class JeuDeDonneesDev
             return;
         }
 
-        // Mdp vide : le hachage sera mis en place avec l'authentification (FR403-773).
-        // Jamais de mot de passe en clair en base.
+        // Mdp vide ici : renseigné ensuite par CompleterMotsDePasse, à partir de .env.dev.
+        // Jamais de mot de passe en clair en base, ni dans le code.
         await contexte.Utilisateurs.InsertManyAsync(new Utilisateur[]
         {
             new Parent { Id = IdJulien, Pseudo = "julien", Prenom = "Julien", Nom = "Simon" },
@@ -142,6 +144,37 @@ public static class JeuDeDonneesDev
                 PrixActuel = 60, Stock = 1, Statut = StatutRecompense.Desactivee, UpdatedAt = maintenant,
             },
         });
+    }
+
+    // Variable de .env.dev qui porte le mot de passe de chaque compte de dev (valeur jamais dans le dépôt).
+    private static readonly (string Id, string Variable)[] MotsDePasseDev =
+    {
+        (IdJulien, "MDP_DEV_JULIEN"),
+        (IdArya, "MDP_DEV_ARYA"),
+        (IdHanae, "MDP_DEV_HANAE"),
+    };
+
+    // Donne un mot de passe (haché) aux comptes de dev qui n'en ont pas encore, à partir de .env.dev.
+    // Un mot de passe déjà défini n'est jamais écrasé. Renvoie les variables absentes, pour avertir.
+    public static async Task<IReadOnlyList<string>> CompleterMotsDePasse(
+        MongoDbContext contexte, IHacheurMotDePasse hacheur, IConfiguration configuration)
+    {
+        var manquantes = new List<string>();
+        foreach (var (id, variable) in MotsDePasseDev)
+        {
+            var motDePasse = configuration[variable];
+            if (string.IsNullOrWhiteSpace(motDePasse))
+            {
+                manquantes.Add(variable);
+                continue;
+            }
+
+            // Filtre « encore sans mot de passe » : ne touche jamais un mot de passe existant
+            await contexte.Utilisateurs.UpdateOneAsync(
+                u => u.Id == id && u.Mdp == "",
+                Builders<Utilisateur>.Update.Set(u => u.Mdp, hacheur.Hacher(motDePasse)));
+        }
+        return manquantes;
     }
 
     private static Tache Tache(string id, string titre, TypeTache type, string? enfantId, int valeurBase,
