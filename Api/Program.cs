@@ -5,7 +5,10 @@ using Application.Connexion;
 using Application.Recompenses;
 using Application.Taches;
 using Infrastructure;
+using Infrastructure.Securite;
 using Infrastructure.Seed;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -26,6 +29,23 @@ builder.Services.AddProblemDetails(options =>               // erreurs non prév
             contexte.ProblemDetails.Title = "Service momentanément indisponible, réessayez plus tard.";
     });
 builder.Services.AddInfrastructure(builder.Configuration);  // branche MongoDB (lit MONGODB_URI) sur le DI
+
+// Authentification : à chaque requête, lit « Authorization: Bearer <token> » et vérifie le token
+// (paramètres construits par ReglagesJwt, les mêmes qu'à la création). Token absent ou invalide
+// → utilisateur anonyme, refusé ensuite par l'autorisation (401).
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+    .Configure<ReglagesJwt>((options, reglages) =>
+    {
+        options.MapInboundClaims = false;    // garde "sub" et "role" tels quels (sinon renommés en URI XML)
+        options.TokenValidationParameters = reglages.ParametresDeValidation();
+    });
+
+// Autorisation : FERMÉ PAR DÉFAUT. Toute route sans indication exige un utilisateur authentifié ;
+// les rôles sont précisés par [Authorize(Roles = ...)], les exceptions par [AllowAnonymous].
+builder.Services.AddAuthorization(options =>
+    options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+
 builder.Services.AddScoped<ServiceConnexion>();             // cas d'usage du login (étape 9)
 builder.Services.AddScoped<ServiceTaches>();                // cas d'usage des tâches (US1)
 builder.Services.AddScoped<ServiceRealisations>();          // cas d'usage des réalisations, côté parent (US1)
@@ -39,6 +59,7 @@ var app = builder.Build();
 
 // --- 2. Pipeline de traitement des requêtes ---
 app.UseExceptionHandler();                                  // en premier : attrape toute exception non prévue → 500 ProblemDetails
+app.UseStatusCodePages();                                   // 401 / 403 sans corps → ProblemDetails, comme les autres erreurs (page 5)
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();                                       // expose la description JSON de l'API
@@ -51,8 +72,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();                                  // redirige HTTP vers HTTPS
+app.UseAuthentication();                                   // 1. qui appelle ? (lit et vérifie le token)
+app.UseAuthorization();                                    // 2. a-t-il le droit ? (rôle) — toujours APRÈS l'authentification
 app.MapControllers();                                       // construit la table de routage depuis les controllers
-app.MapHealthChecks("/health");                             // endpoint utilisé par le healthcheck Docker
+app.MapHealthChecks("/health").AllowAnonymous();                             // endpoint utilisé par le healthcheck Docker
 
 app.Run();
 

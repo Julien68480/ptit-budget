@@ -23,7 +23,7 @@ public class RealisationsTests : TestIntegration
         await InsererTache(TypeTache.Commune, enfantId: null);
 
         // Act (route Parent : pas d'identité avant l'authentification)
-        var reponse = await Client.GetAsync("/realisation/en-attente");
+        var reponse = await ClientParent.GetAsync("/realisation/en-attente");
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
@@ -47,7 +47,7 @@ public class RealisationsTests : TestIntegration
             realisations: new[] { attenteTom1, Realisation(lea.Id, StatutRealisation.Refusee), attenteTom2 });
 
         // Act
-        var reponse = await Client.GetAsync("/realisation/en-attente");
+        var reponse = await ClientParent.GetAsync("/realisation/en-attente");
 
         // Assert : exactement les 3 réalisations DeclareeFaite, jamais les Validee ni les Refusee
         Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
@@ -66,7 +66,7 @@ public class RealisationsTests : TestIntegration
         await InsererTache(TypeTache.Individuelle, lea.Id, titre: "Ranger sa chambre", realisations: attente);
 
         // Act
-        var reponse = await Client.GetAsync("/realisation/en-attente");
+        var reponse = await ClientParent.GetAsync("/realisation/en-attente");
 
         // Assert : { id, titre, enfant: { id, prenom }, dateDeclaration }, rien de plus
         var realisations = await reponse.Content.ReadFromJsonAsync<List<JsonElement>>();
@@ -98,7 +98,7 @@ public class RealisationsTests : TestIntegration
             realisations: ilYa2Jours);
 
         // Act
-        var reponse = await Client.GetAsync("/realisation/en-attente");
+        var reponse = await ClientParent.GetAsync("/realisation/en-attente");
 
         // Assert : la plus ancienne en premier, quel que soit l'ordre en base
         var realisations = await reponse.Content.ReadFromJsonAsync<List<JsonElement>>();
@@ -128,7 +128,7 @@ public class RealisationsTests : TestIntegration
         var (lea, tache, attente) = await PreparerValidation();
 
         // Act : sans body (bonus absent = 0)
-        var reponse = await Client.PostAsync($"/realisation/{attente.Id}/valider", null);
+        var reponse = await ClientParent.PostAsync($"/realisation/{attente.Id}/valider", null);
 
         // Assert réponse : 200 { id, statut: Validee, soldeEnfant }
         Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
@@ -155,7 +155,7 @@ public class RealisationsTests : TestIntegration
         var (lea, tache, attente) = await PreparerValidation();
 
         // Act : bonus de 20
-        var reponse = await Client.PostAsJsonAsync($"/realisation/{attente.Id}/valider", new { bonus = 20 });
+        var reponse = await ClientParent.PostAsJsonAsync($"/realisation/{attente.Id}/valider", new { bonus = 20 });
 
         // Assert : 10 + 20 = 30 crédités et figés
         Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
@@ -172,7 +172,7 @@ public class RealisationsTests : TestIntegration
         var (lea, tache, attente) = await PreparerValidation();
 
         // Act
-        var reponse = await Client.PostAsJsonAsync($"/realisation/{attente.Id}/valider", new { bonus = -10 });
+        var reponse = await ClientParent.PostAsJsonAsync($"/realisation/{attente.Id}/valider", new { bonus = -10 });
 
         // Assert : 400, réalisation toujours en attente, solde toujours 150
         await AssertErreur(reponse, HttpStatusCode.BadRequest, "Le bonus doit être un entier positif ou nul.");
@@ -186,7 +186,7 @@ public class RealisationsTests : TestIntegration
         var (lea, tache, _) = await PreparerValidation();
 
         // Act
-        var reponse = await Client.PostAsync($"/realisation/{NouvelId()}/valider", null);
+        var reponse = await ClientParent.PostAsync($"/realisation/{NouvelId()}/valider", null);
 
         // Assert
         await AssertErreur(reponse, HttpStatusCode.NotFound, "Réalisation introuvable");
@@ -198,11 +198,11 @@ public class RealisationsTests : TestIntegration
     {
         // Arrange : première validation réussie (solde 150 → 160)
         var (lea, tache, attente) = await PreparerValidation();
-        var premiere = await Client.PostAsync($"/realisation/{attente.Id}/valider", null);
+        var premiere = await ClientParent.PostAsync($"/realisation/{attente.Id}/valider", null);
         Assert.Equal(HttpStatusCode.OK, premiere.StatusCode);
 
         // Act : deuxième validation de la même réalisation (double clic)
-        var reponse = await Client.PostAsync($"/realisation/{attente.Id}/valider", null);
+        var reponse = await ClientParent.PostAsync($"/realisation/{attente.Id}/valider", null);
 
         // Assert : 409, et le solde n'a été crédité qu'une seule fois
         await AssertErreur(reponse, HttpStatusCode.Conflict, "Réalisation déjà validée ou refusée");
@@ -216,7 +216,7 @@ public class RealisationsTests : TestIntegration
         var (lea, tache, attente) = await PreparerValidation(StatutRealisation.Refusee);
 
         // Act
-        var reponse = await Client.PostAsync($"/realisation/{attente.Id}/valider", null);
+        var reponse = await ClientParent.PostAsync($"/realisation/{attente.Id}/valider", null);
 
         // Assert : 409, pas de crédit
         await AssertErreur(reponse, HttpStatusCode.Conflict, "Réalisation déjà validée ou refusée");
@@ -230,7 +230,7 @@ public class RealisationsTests : TestIntegration
         var (lea, tache, _) = await PreparerValidation();
 
         // Act
-        var reponse = await Client.PostAsync("/realisation/abc/valider", null);
+        var reponse = await ClientParent.PostAsync("/realisation/abc/valider", null);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, reponse.StatusCode);
@@ -248,7 +248,7 @@ public class RealisationsTests : TestIntegration
 
         // Act : body JSON écrit à la main (un objet C# ne pourrait pas contenir 2.5 dans un int)
         var contenu = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
-        var reponse = await Client.PostAsync($"/realisation/{attente.Id}/valider", contenu);
+        var reponse = await ClientParent.PostAsync($"/realisation/{attente.Id}/valider", contenu);
 
         // Assert : 400 ProblemDetails, réalisation toujours en attente, solde toujours 150
         Assert.Equal(HttpStatusCode.BadRequest, reponse.StatusCode);
@@ -265,7 +265,7 @@ public class RealisationsTests : TestIntegration
         var (lea, tache, attente) = await PreparerValidation();
 
         // Act
-        var reponse = await Client.PostAsync($"/realisation/{attente.Id}/refuser", null);
+        var reponse = await ClientParent.PostAsync($"/realisation/{attente.Id}/refuser", null);
 
         // Assert réponse : 200 { id, statut: Refusee }
         Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
@@ -292,7 +292,7 @@ public class RealisationsTests : TestIntegration
             realisations: new[] { refusee, autre });
 
         // Act : refus de la première uniquement
-        var reponse = await Client.PostAsync($"/realisation/{refusee.Id}/refuser", null);
+        var reponse = await ClientParent.PostAsync($"/realisation/{refusee.Id}/refuser", null);
 
         // Assert : compteur 1/3, toujours Disponible, l'autre réalisation toujours en attente
         Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
@@ -313,7 +313,7 @@ public class RealisationsTests : TestIntegration
             executionMax: 1, executionFaite: 1, realisations: attente);
 
         // Act
-        var reponse = await Client.PostAsync($"/realisation/{attente.Id}/refuser", null);
+        var reponse = await ClientParent.PostAsync($"/realisation/{attente.Id}/refuser", null);
 
         // Assert : compteur 0/1, mais une tâche hors saison n'est jamais réactivée par un refus
         Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
@@ -329,7 +329,7 @@ public class RealisationsTests : TestIntegration
         var (lea, tache, _) = await PreparerValidation();
 
         // Act
-        var reponse = await Client.PostAsync($"/realisation/{NouvelId()}/refuser", null);
+        var reponse = await ClientParent.PostAsync($"/realisation/{NouvelId()}/refuser", null);
 
         // Assert : 404, tâche et solde inchangés
         await AssertErreur(reponse, HttpStatusCode.NotFound, "Réalisation introuvable");
@@ -342,11 +342,11 @@ public class RealisationsTests : TestIntegration
     {
         // Arrange : premier refus réussi (1/1 → 0/1)
         var (lea, tache, attente) = await PreparerValidation();
-        var premier = await Client.PostAsync($"/realisation/{attente.Id}/refuser", null);
+        var premier = await ClientParent.PostAsync($"/realisation/{attente.Id}/refuser", null);
         Assert.Equal(HttpStatusCode.OK, premier.StatusCode);
 
         // Act : deuxième refus de la même réalisation (double clic)
-        var reponse = await Client.PostAsync($"/realisation/{attente.Id}/refuser", null);
+        var reponse = await ClientParent.PostAsync($"/realisation/{attente.Id}/refuser", null);
 
         // Assert : 409, compteur à 0 et pas à -1
         await AssertErreur(reponse, HttpStatusCode.Conflict, "Réalisation déjà validée ou refusée");
@@ -361,7 +361,7 @@ public class RealisationsTests : TestIntegration
         var (lea, tache, attente) = await PreparerValidation(StatutRealisation.Validee);
 
         // Act
-        var reponse = await Client.PostAsync($"/realisation/{attente.Id}/refuser", null);
+        var reponse = await ClientParent.PostAsync($"/realisation/{attente.Id}/refuser", null);
 
         // Assert : 409, toujours validée, compteur et statut de la tâche inchangés
         await AssertErreur(reponse, HttpStatusCode.Conflict, "Réalisation déjà validée ou refusée");
@@ -376,7 +376,7 @@ public class RealisationsTests : TestIntegration
         var (lea, tache, _) = await PreparerValidation();
 
         // Act
-        var reponse = await Client.PostAsync("/realisation/abc/refuser", null);
+        var reponse = await ClientParent.PostAsync("/realisation/abc/refuser", null);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, reponse.StatusCode);

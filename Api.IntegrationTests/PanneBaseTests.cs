@@ -22,9 +22,10 @@ public class PanneBaseTests : IClassFixture<FabriqueApiSansBase>
     [Fact]
     public async Task P01_BaseInjoignable_Renvoie500ProblemDetailsSansDetailTechnique()
     {
-        // Arrange : une requête valide (identité correcte), mais la base ne répond pas
+        // Arrange : une requête valide (token Enfant correct), mais la base ne répond pas
         var client = _fabrique.CreateClient();
-        client.DefaultRequestHeaders.Add("X-Enfant-Id", ObjectId.GenerateNewId().ToString());
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(
+            "Bearer", JetonsDeTest.Creer(ObjectId.GenerateNewId().ToString(), "Enfant"));
 
         // Act
         var reponse = await client.GetAsync("/tache");

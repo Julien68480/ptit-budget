@@ -47,17 +47,17 @@ public class ScenariosTests : TestIntegration
         await AssertErreur(troisieme, (HttpStatusCode)422, "Limite déjà atteinte");
 
         // ===== 4. Le parent voit les 2 déclarations de Léa en attente, la plus ancienne en premier
-        var enAttente = await LireListe(await Client.GetAsync("/realisation/en-attente"));
+        var enAttente = await LireListe(await ClientParent.GetAsync("/realisation/en-attente"));
         Assert.Equal(new[] { idPremiere, idDeuxieme }, enAttente.Select(r => r.GetProperty("id").GetString()));
         Assert.All(enAttente, r => Assert.Equal("Léa", r.GetProperty("enfant").GetProperty("prenom").GetString()));
 
         // ===== 5. Le parent valide la 1re avec un bonus de 5 : solde 100 + 10 + 5 = 115
-        var validation = await Client.PostAsJsonAsync($"/realisation/{idPremiere}/valider", new { bonus = 5 });
+        var validation = await ClientParent.PostAsJsonAsync($"/realisation/{idPremiere}/valider", new { bonus = 5 });
         Assert.Equal(HttpStatusCode.OK, validation.StatusCode);
         Assert.Equal(115, (await validation.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("soldeEnfant").GetInt32());
 
         // ===== 6. Le parent refuse la 2e : la tâche redevient disponible pour Léa (1/2)
-        var refus = await Client.PostAsync($"/realisation/{idDeuxieme}/refuser", null);
+        var refus = await ClientParent.PostAsync($"/realisation/{idDeuxieme}/refuser", null);
         Assert.Equal(HttpStatusCode.OK, refus.StatusCode);
 
         vue = Assert.Single(await LireListe(await clientLea.GetAsync("/tache")));
@@ -65,7 +65,7 @@ public class ScenariosTests : TestIntegration
         Assert.Equal(1, vue.GetProperty("executionFaite").GetInt32());
 
         // ===== 7. Plus rien n'attend le parent
-        Assert.Empty(await LireListe(await Client.GetAsync("/realisation/en-attente")));
+        Assert.Empty(await LireListe(await ClientParent.GetAsync("/realisation/en-attente")));
 
         // ===== Assert final : l'état de la base raconte tout le parcours
         Assert.Equal(115, (await RelireEnfant(lea.Id)).Solde);
@@ -118,12 +118,12 @@ public class ScenariosTests : TestIntegration
         Assert.Equal(100, (await RelireEnfant(tom.Id)).Solde);
 
         // ===== 4. Le parent voit uniquement l'achat de Léa en attente
-        var enAttente = Assert.Single(await LireListe(await Client.GetAsync("/achat/en-attente")));
+        var enAttente = Assert.Single(await LireListe(await ClientParent.GetAsync("/achat/en-attente")));
         Assert.Equal(idAchatLea, enAttente.GetProperty("id").GetString());
         Assert.Equal("Léa", enAttente.GetProperty("enfant").GetProperty("prenom").GetString());
 
         // ===== 5. Le parent valide la délivrance : le prix monte à 45
-        var validation = await Client.PostAsync($"/achat/{idAchatLea}/valider", null);
+        var validation = await ClientParent.PostAsync($"/achat/{idAchatLea}/valider", null);
         Assert.Equal(HttpStatusCode.OK, validation.StatusCode);
         Assert.Equal(45, (await validation.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("nouveauPrix").GetInt32());
 
@@ -137,7 +137,7 @@ public class ScenariosTests : TestIntegration
         Assert.Equal(0, corpsTom.GetProperty("stockRestant").GetInt32());
 
         // ===== 7. Le parent refuse la délivrance à Tom : remboursé de 45, stock 1
-        var refus = await Client.PostAsync($"/achat/{idAchatTom}/refuser", null);
+        var refus = await ClientParent.PostAsync($"/achat/{idAchatTom}/refuser", null);
         Assert.Equal(HttpStatusCode.OK, refus.StatusCode);
         var corpsRefus = await refus.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(100, corpsRefus.GetProperty("soldeEnfant").GetInt32());
@@ -150,7 +150,7 @@ public class ScenariosTests : TestIntegration
         Assert.Equal("Disponible", vue.GetProperty("statut").GetString());
 
         // ===== 9. Plus rien n'attend le parent
-        Assert.Empty(await LireListe(await Client.GetAsync("/achat/en-attente")));
+        Assert.Empty(await LireListe(await ClientParent.GetAsync("/achat/en-attente")));
 
         // ===== Assert final : l'état de la base raconte tout le parcours
         var finale = await RelireRecompense(cinema.Id);

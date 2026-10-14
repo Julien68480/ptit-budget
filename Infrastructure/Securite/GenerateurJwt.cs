@@ -1,5 +1,4 @@
 ﻿using System.Security.Claims;
-using System.Text;
 using Application.Interfaces;
 using Domain.Entites;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -21,8 +20,7 @@ public class GenerateurJwt : IGenerateurToken
     public GenerateurJwt(ReglagesJwt reglages)
     {
         _reglages = reglages;
-        _signature = new SigningCredentials(
-            new SymmetricSecurityKey(Encoding.UTF8.GetBytes(reglages.Cle)), SecurityAlgorithms.HmacSha256);
+        _signature = new SigningCredentials(reglages.CleDeSignature, SecurityAlgorithms.HmacSha256);
     }
 
     public (string Token, int ExpiresIn) Generer(Utilisateur utilisateur)

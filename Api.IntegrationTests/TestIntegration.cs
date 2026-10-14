@@ -20,8 +20,12 @@ namespace Api.IntegrationTests;
 /// </summary>
 public abstract class TestIntegration : IClassFixture<FabriqueApi>, IAsyncLifetime
 {
+    // Client anonyme : sans token (login, /health, et tests de refus 401).
     protected readonly HttpClient Client;
-    
+
+    // Client « en tant que parent » : token Parent valide (routes de validation, routine de prix).
+    protected readonly HttpClient ClientParent;
+
     protected readonly MongoDbContext Contexte;
 
     private readonly FabriqueApi _fabrique;
@@ -30,17 +34,22 @@ public abstract class TestIntegration : IClassFixture<FabriqueApi>, IAsyncLifeti
     {
         _fabrique = fabrique;
         Client = fabrique.CreateClient();
+        ClientParent = ClientAvecToken(JetonsDeTest.Creer(NouvelId(), "Parent"));
         // Le même MongoDbContext que celui utilisé par l'API (singleton du DI).
         Contexte = fabrique.Services.GetRequiredService<MongoDbContext>();
     }
 
-    // Client HTTP « en tant que cet enfant ».
-    // Aujourd'hui : en-tête temporaire X-Enfant-Id. Après l'authentification : un token.
-    // Seule cette méthode changera, pas les tests qui l'utilisent.
+    // Client HTTP « en tant que cet enfant » : un token Enfant signé avec la clé de test,
+    // dont le sub est cet id (avant l'authentification : en-tête provisoire X-Enfant-Id).
+    // Seule cette méthode a changé, pas les tests qui l'utilisent.
     protected HttpClient ClientEnfant(string enfantId)
+        => ClientAvecToken(JetonsDeTest.Creer(enfantId, "Enfant"));
+
+    // Client HTTP qui présente ce token (en-tête Authorization: Bearer).
+    protected HttpClient ClientAvecToken(string token)
     {
         var client = _fabrique.CreateClient();
-        client.DefaultRequestHeaders.Add("X-Enfant-Id", enfantId);
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
         return client;
     }
 
