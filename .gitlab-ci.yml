@@ -1,0 +1,21 @@
+# .gitlab-ci.yml — pipeline CI/CD de ptit-budget (FR403-904)
+#
+# Exécuté par le runner de projet DÉJÀ installé par un autre étudiant (pas de nouveau runner) :
+# runner n°217 sur le serveur Salle-101 (10.6.0.9), executor "docker" : chaque job tourne
+# dans un conteneur neuf, créé à partir de l'image indiquée par le job, puis détruit.
+#
+# Étapes ajoutées une par une : build (ici), puis test, publish et deploy.
+
+stages:
+  - build
+
+default:
+  tags: [salle-101]   # envoie chaque job vers le runner partagé, sinon il reste en attente (pending)
+
+# BUILD : vérifie que toute la solution compile (les 6 projets de PtitBudget.sln).
+build:
+  stage: build
+  image: mcr.microsoft.com/dotnet/sdk:8.0   # même SDK que la première étape du Dockerfile
+  script:
+    - dotnet restore PtitBudget.sln                                  # télécharge les paquets NuGet
+    - dotnet build PtitBudget.sln --configuration Release --no-restore   # compile, échoue à la moindre erreur
