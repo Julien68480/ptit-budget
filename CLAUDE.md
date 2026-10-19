@@ -161,6 +161,11 @@ front/
 
 Convention actée, pas encore appliquée (dossier `front/` inexistant à ce stade). Première étape prévue : les maquettes de la page 4.
 
+**Gestion des erreurs d'authentification côté front (décision du 19/10/2026)**, centralisée dans l'adapter HTTP (`front/src/adapters/`), jamais dans les écrans :
+- **401** (token absent/invalide/expiré) → effacer le token, renvoyer vers l'écran de connexion ;
+- **403** (token valide, mauvais rôle) → rester connecté, message neutre « Action non autorisée », retour à l'accueil du rôle de l'utilisateur (une 403 ne devrait jamais arriver : écrans choisis selon `role` du login ; si elle survient = bug du front ou manipulation, la logger en dev) ;
+- autres codes (404, 409, 422…) → laissés à l'écran, qui affiche le message de l'API.
+
 ## 6. État actuel du dépôt
 
 - `Domain/Entites/` et `Domain/Enums.cs` : entités restructurées autour des 3 collections, conformes à la page 6 - BDD révisée le 28/09 (voir section 3).
@@ -180,7 +185,9 @@ Convention actée, pas encore appliquée (dossier `front/` inexistant à ce stad
   - Swagger Bearer + mots de passe du jeu de dev depuis `.env.dev` (`MDP_DEV_JULIEN/ARYA/HANAE`, hachés au démarrage, seulement si `Mdp` vide) (commit `c29f8c8`) ;
   - `POST /enfant` (rôle Parent) : DTO sans `role` ni `solde` (assignation de masse), pseudo normalisé puis `^[a-z0-9_-]{3,20}$`, mot de passe 8 caractères minimum et 72 **octets** maximum (bcrypt), insertion directe et index unique → 409 « Ce pseudo est déjà utilisé » (pas de recherche préalable : condition de course, N-06), réponse 201 `{ id, pseudo, nom, prenom, solde }` (commit `f2830b7`) ;
   - limitation des tentatives de login : limiteur intégré .NET (`AddRateLimiter`, politique `"login"` + `[EnableRateLimiting]` sur le login seul), par IP, fenêtre fixe d'une minute, seuil `LOGIN_ESSAIS_PAR_MINUTE` (5 par défaut, 100 000 dans `FabriqueApi`), 429 ProblemDetails « Trop de tentatives, réessayez dans une minute » + `Retry-After`, bloqué avant la vérification du mot de passe ; compteur en mémoire (une seule instance, remis à zéro au redémarrage).
-  **Reste** : pages Confluence 5 (retirer l'encadré « Implémentation provisoire », règles pseudo/mot de passe, 429), 8 (tests H/C/Z/N) et 11 (token, diagrammes de séquence, matrice des droits, limites : pas de révocation, pas de vérification en base de l'existence de l'utilisateur à chaque requête, une seule famille, 72 octets, 429 par IP partagée par la famille et compteur en mémoire). Cours débutant tenu à jour en Claude Docs (voir mémoire).
+  Vérification manuelle dans Swagger faite le 19/10/2026 (login, routes protégées, 401/403) ; pages Confluence 5 (règles pseudo/mot de passe, 429, encadré provisoire retiré) et 8 (tests H/C/Z/N/T) à jour.
+  Page Confluence 11 - Login rédigée le 19/10/2026 (token, 2 diagrammes de séquence PlantUML, protection des routes + matrice des droits, limites assumées dont HTTPS).
+  **Reste** : compléter le cours débutant en Claude Docs (voir mémoire), puis merge `develop` + `main` et ticket FR403-773 à « Terminé ».
 - Backlog Jira (projet FR403) peuplé pour US1 et US2, avec sous-tâches "Création Class X" closes au fur et à mesure de l'avancement ci-dessus.
 
 ## 7. Commandes
@@ -241,10 +248,11 @@ dotnet watch test                            # relance automatique à chaque sau
 
 ## 9. Points ouverts (ne pas trancher silencieusement)
 
-- **Authentification, reste à vérifier à la main** : rejouer la liste des tests Swagger (page 8 - Tests) en se connectant via `POST /auth/login` (bouton Authorize), avec les cas 401 (sans token) et 403 (parent sur une route enfant, enfant sur une route parent). Ajouter les `JWT_*` dans les vrais `.env.test` et `.env.prod` (clé différente par environnement).
+- **Authentification, clés JWT des serveurs** : `.env.test` et `.env.prod` n'existent pas encore en local (seuls les `.example`, qui contiennent déjà les `JWT_*`) ; à créer sur les serveurs avec une clé différente par environnement (ex. `openssl rand -base64 48`), en même temps que la CI.
 - **Limites acceptées de la validation d'un achat (08/10/2026)** : (1) le prix est lu puis écrit en deux temps — sans risque aujourd'hui (la récompense ou l'entrée de l'enfant est verrouillée par l'achat), et la routine de baisse de prix ignore les récompenses verrouillées (fait le 08/10/2026) ; (2) le déverrouillage remet `Disponible`, donc une récompense passée `Desactivee` à la main en base pendant l'attente serait réactivée (impossible via l'API dans le MVP).
 - **Réinitialisation de la limite d'une tâche par le parent (FR403-119)** : mise de côté (décision du 08/10/2026) — aucune route prévue en page 5 ; à trancher plus tard (route manuelle, routine périodique selon `frequence_reinitialisation`, ou hors MVP).
 - SQLite vs AsyncStorage pour la BDD locale mobile — pas encore tranché. Pistes notées le 14/10/2026, à confirmer avec le front : copie des lectures (tâches, récompenses, solde) + file d'actions hors ligne, chaque ligne rattachée à l'`id` de l'utilisateur ; déclaration de tâche possible hors ligne en différé (le serveur tranche à l'envoi : 409/422 possibles ; prévoir une clé d'idempotence contre les doublons) ; **achat interdit hors ligne** (prix et stock dynamiques) ; token jamais en base locale, toujours dans le stockage sécurisé (Keychain/Keystore).
+- **HTTPS en production** : l'API ne gère pas le TLS elle-même ; prévu derrière un reverse proxy (Nginx/Traefik) avec certificat, à mettre en place avec le déploiement (limite notée en page 11).
 - Pipeline GitLab CI — en pause, en attente des informations sur les deux serveurs.
 - Valeurs chiffrées du modèle économique (montants de base des tâches, taux_augmentation / taux_diminution, delai_inactivite_jours, stock_max) — non encore définies, config prévue directement en base pour cette version (pas d'admin CRUD).
 - `UseHttpsRedirection` émet un warning en tests (`Failed to determine the https port`) — sans effet, laissé tel quel.
