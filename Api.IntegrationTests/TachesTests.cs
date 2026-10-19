@@ -97,19 +97,14 @@ public class TachesTests : TestIntegration
         Assert.Equal("Individuelle", tache.GetProperty("typeTache").GetString());
     }
 
-    [Theory]
-    [InlineData(null)]     // aucun en-tête X-Enfant-Id
-    [InlineData("abc")]    // en-tête présent, mais pas un identifiant valide
-    public async Task G05_Lister_SansIdentiteValide_Renvoie400(string? enfantId)
+    [Fact]
+    public async Task G05_Lister_SansToken_Renvoie401()
     {
-        // Arrange : un client sans en-tête, ou avec un id invalide
-        var client = enfantId is null ? Client : ClientEnfant(enfantId);
+        // Act : client anonyme (avant l'authentification : en-tête X-Enfant-Id absent → 400)
+        var reponse = await Client.GetAsync("/tache");
 
-        // Act
-        var reponse = await client.GetAsync("/tache");
-
-        // Assert : 400, au format ProblemDetails (convention de la page 5)
-        Assert.Equal(HttpStatusCode.BadRequest, reponse.StatusCode);
+        // Assert : 401, au format ProblemDetails (convention de la page 5)
+        Assert.Equal(HttpStatusCode.Unauthorized, reponse.StatusCode);
         Assert.Equal("application/problem+json", reponse.Content.Headers.ContentType?.MediaType);
     }
 
@@ -256,21 +251,34 @@ public class TachesTests : TestIntegration
         await AssertTacheInchangee(tache);
     }
 
-    [Theory]
-    [InlineData("abc", true)]     // id de tâche invalide, enfant valide
-    [InlineData(null, false)]     // id de tâche valide, aucun en-tête X-Enfant-Id
-    public async Task D09_Declarer_IdentifiantInvalide_Renvoie400(string? idTache, bool avecEnfant)
+    [Fact]
+    public async Task D09_Declarer_IdentifiantDeTacheInvalide_Renvoie400()
     {
         // Arrange : une tâche déclarable de A
         var enfantA = NouvelId();
         var tache = await InsererTache(TypeTache.Individuelle, enfantA);
-        var client = avecEnfant ? ClientEnfant(enfantA) : Client;
 
-        // Act
-        var reponse = await client.PostAsync($"/tache/{idTache ?? tache.Id}/declarer", null);
+        // Act : enfant connecté, mais id de tâche qui n'est pas un ObjectId
+        var reponse = await ClientEnfant(enfantA).PostAsync("/tache/abc/declarer", null);
 
         // Assert : 400 ProblemDetails, rien n'a changé
         Assert.Equal(HttpStatusCode.BadRequest, reponse.StatusCode);
+        Assert.Equal("application/problem+json", reponse.Content.Headers.ContentType?.MediaType);
+        await AssertTacheInchangee(tache);
+    }
+
+    [Fact]
+    public async Task D10_Declarer_SansToken_Renvoie401EtRienNeChange()
+    {
+        // Arrange : une tâche déclarable de A
+        var enfantA = NouvelId();
+        var tache = await InsererTache(TypeTache.Individuelle, enfantA);
+
+        // Act : client anonyme (avant l'authentification : cas « en-tête absent » de D-09, en 400)
+        var reponse = await Client.PostAsync($"/tache/{tache.Id}/declarer", null);
+
+        // Assert : 401 ProblemDetails, compteur et historique inchangés
+        Assert.Equal(HttpStatusCode.Unauthorized, reponse.StatusCode);
         Assert.Equal("application/problem+json", reponse.Content.Headers.ContentType?.MediaType);
         await AssertTacheInchangee(tache);
     }

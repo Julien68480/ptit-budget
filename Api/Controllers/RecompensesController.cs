@@ -2,6 +2,7 @@
 using Api.Identite;
 using Api.Validation;
 using Application.Recompenses;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Controllers;
@@ -19,26 +20,25 @@ public class RecompensesController : ControllerBase
         _baissePrix = baissePrix;
     }
 
+    // Controller mixte : le rôle est donné action par action (enfant ici, parent pour la routine).
+    [Authorize(Roles = "Enfant")]
     [HttpGet]
     public async Task<IActionResult> ListerRecompensesDisponibles()
     {
-        // 1. Validation du format, avant tout accès à la base (400, page 5)
-        var enfantId = Appelant.EnfantId(HttpContext);
-        if (!Identifiant.EstValide(enfantId))
-            return Problem(statusCode: 400, title: "Identifiant d'enfant manquant ou invalide (en-tête X-Enfant-Id).");
+        // 1. Identité de l'enfant connecté
+        var enfantId = Appelant.Id(HttpContext);   // lu dans le token, jamais dans la requête
 
         // 2. Le cas d'usage choisit l'état propre à l'enfant ; 3. traduction en DTO
         var recompenses = await _service.ListerPourEnfant(enfantId);
         return Ok(recompenses.Select(RecompenseResumeDto.Depuis));
     }
 
+    [Authorize(Roles = "Enfant")]
     [HttpPost("{id}/acheter")]
     public async Task<IActionResult> Acheter(string id)
     {
-        // 1. Validation du format, avant tout accès à la base (400, page 5)
-        var enfantId = Appelant.EnfantId(HttpContext);
-        if (!Identifiant.EstValide(enfantId))
-            return Problem(statusCode: 400, title: "Identifiant d'enfant manquant ou invalide (en-tête X-Enfant-Id).");
+        // 1. Identité lue dans le token, puis format de l'id vérifié avant tout accès à la base (400, page 5)
+        var enfantId = Appelant.Id(HttpContext);
         if (!Identifiant.EstValide(id))
             return Problem(statusCode: 400, title: "Identifiant de récompense invalide.");
 
@@ -63,7 +63,8 @@ public class RecompensesController : ControllerBase
     }
 
     // Routine de baisse de prix par inactivité, déclenchée à la demande (la tâche de fond quotidienne
-    // appelle le même cas d'usage). Rôle Parent requis avec l'authentification (FR403-773).
+    // appelle le même cas d'usage).
+    [Authorize(Roles = "Parent")]
     [HttpPost("baisse-inactivite")]
     public async Task<IActionResult> AppliquerBaisseInactivite()
     {

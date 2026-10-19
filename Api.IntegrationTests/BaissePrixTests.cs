@@ -42,7 +42,7 @@ public class BaissePrixTests : TestIntegration
 
     private async Task<List<JsonElement>> Declencher()
     {
-        var reponse = await Client.PostAsync(Route, null);
+        var reponse = await ClientParent.PostAsync(Route, null);
         Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
         var baisses = await reponse.Content.ReadFromJsonAsync<List<JsonElement>>();
         Assert.NotNull(baisses);

@@ -24,7 +24,7 @@ public class AchatsTests : TestIntegration
         await InsererRecompenseCommune("Soirée cinéma");
 
         // Act (route Parent : pas d'identité avant l'authentification)
-        var reponse = await Client.GetAsync("/achat/en-attente");
+        var reponse = await ClientParent.GetAsync("/achat/en-attente");
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
@@ -52,7 +52,7 @@ public class AchatsTests : TestIntegration
                 new[] { attenteTom1, Achat(lea.Id, prixPaye: 30, StatutAchat.Refusee), attenteTom2 }));
 
         // Act
-        var reponse = await Client.GetAsync("/achat/en-attente");
+        var reponse = await ClientParent.GetAsync("/achat/en-attente");
 
         // Assert : exactement les 3 achats EnAttenteDeValidation, jamais les Validee ni les Refusee
         Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
@@ -71,7 +71,7 @@ public class AchatsTests : TestIntegration
         await InsererRecompenseCommune("Soirée cinéma", prixActuel: 45, achats: attente);
 
         // Act
-        var reponse = await Client.GetAsync("/achat/en-attente");
+        var reponse = await ClientParent.GetAsync("/achat/en-attente");
 
         // Assert : { id, titre, enfant: { id, prenom }, prixPaye, dateAchat }, rien de plus
         var achats = await reponse.Content.ReadFromJsonAsync<List<JsonElement>>();
@@ -105,7 +105,7 @@ public class AchatsTests : TestIntegration
         await InsererRecompenseCommune("Sortie piscine", achats: ilYa2Jours);
 
         // Act
-        var reponse = await Client.GetAsync("/achat/en-attente");
+        var reponse = await ClientParent.GetAsync("/achat/en-attente");
 
         // Assert : le plus ancien en premier, quel que soit l'ordre en base
         var achats = await reponse.Content.ReadFromJsonAsync<List<JsonElement>>();
@@ -140,7 +140,7 @@ public class AchatsTests : TestIntegration
         var (lea, cinema, attente) = await PreparerAchatEnAttente();
 
         // Act
-        var reponse = await Client.PostAsync($"/achat/{attente.Id}/valider", null);
+        var reponse = await ClientParent.PostAsync($"/achat/{attente.Id}/valider", null);
 
         // Assert réponse : 200 { id, statut: Validee, nouveauPrix }, rien de plus
         Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
@@ -161,7 +161,7 @@ public class AchatsTests : TestIntegration
         Assert.Equal(60, (await RelireEnfant(lea.Id)).Solde);
 
         // L'achat disparaît de la liste d'attente du parent (page 3)
-        var enAttente = await Client.GetFromJsonAsync<List<JsonElement>>("/achat/en-attente");
+        var enAttente = await ClientParent.GetFromJsonAsync<List<JsonElement>>("/achat/en-attente");
         Assert.NotNull(enAttente);
         Assert.Empty(enAttente);
     }
@@ -188,7 +188,7 @@ public class AchatsTests : TestIntegration
         await Contexte.Recompenses.InsertOneAsync(tablette);
 
         // Act
-        var reponse = await Client.PostAsync($"/achat/{attente.Id}/valider", null);
+        var reponse = await ClientParent.PostAsync($"/achat/{attente.Id}/valider", null);
 
         // Assert : le prix de Léa augmente et son entrée est déverrouillée ; Tom n'est pas touché
         Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
@@ -215,7 +215,7 @@ public class AchatsTests : TestIntegration
         var (_, cinema, attente) = await PreparerAchatEnAttente(prixActuel);
 
         // Act
-        var reponse = await Client.PostAsync($"/achat/{attente.Id}/valider", null);
+        var reponse = await ClientParent.PostAsync($"/achat/{attente.Id}/valider", null);
 
         // Assert : 200, le prix ne dépasse jamais prix_max
         Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
@@ -230,7 +230,7 @@ public class AchatsTests : TestIntegration
         var (lea, cinema, _) = await PreparerAchatEnAttente();
 
         // Act
-        var reponse = await Client.PostAsync($"/achat/{NouvelId()}/valider", null);
+        var reponse = await ClientParent.PostAsync($"/achat/{NouvelId()}/valider", null);
 
         // Assert : 404, rien de modifié
         await AssertErreur(reponse, HttpStatusCode.NotFound, "Achat introuvable");
@@ -244,11 +244,11 @@ public class AchatsTests : TestIntegration
     {
         // Arrange : première validation réussie (prix 40 → 45)
         var (_, cinema, attente) = await PreparerAchatEnAttente();
-        var premiere = await Client.PostAsync($"/achat/{attente.Id}/valider", null);
+        var premiere = await ClientParent.PostAsync($"/achat/{attente.Id}/valider", null);
         Assert.Equal(HttpStatusCode.OK, premiere.StatusCode);
 
         // Act : deuxième validation du même achat (double clic)
-        var reponse = await Client.PostAsync($"/achat/{attente.Id}/valider", null);
+        var reponse = await ClientParent.PostAsync($"/achat/{attente.Id}/valider", null);
 
         // Assert : 409, le prix n'a été augmenté qu'une seule fois
         await AssertErreur(reponse, HttpStatusCode.Conflict, "Achat déjà validé ou refusé");
@@ -262,7 +262,7 @@ public class AchatsTests : TestIntegration
         var (_, cinema, attente) = await PreparerAchatEnAttente(statutAchat: StatutAchat.Refusee);
 
         // Act
-        var reponse = await Client.PostAsync($"/achat/{attente.Id}/valider", null);
+        var reponse = await ClientParent.PostAsync($"/achat/{attente.Id}/valider", null);
 
         // Assert : 409, prix et achat inchangés
         await AssertErreur(reponse, HttpStatusCode.Conflict, "Achat déjà validé ou refusé");
@@ -277,7 +277,7 @@ public class AchatsTests : TestIntegration
         var (_, cinema, _) = await PreparerAchatEnAttente();
 
         // Act
-        var reponse = await Client.PostAsync("/achat/abc/valider", null);
+        var reponse = await ClientParent.PostAsync("/achat/abc/valider", null);
 
         // Assert : 400 ProblemDetails, rien de modifié
         Assert.Equal(HttpStatusCode.BadRequest, reponse.StatusCode);
@@ -294,7 +294,7 @@ public class AchatsTests : TestIntegration
         var (lea, cinema, attente) = await PreparerAchatEnAttente(prixActuel: 45);
 
         // Act
-        var reponse = await Client.PostAsync($"/achat/{attente.Id}/refuser", null);
+        var reponse = await ClientParent.PostAsync($"/achat/{attente.Id}/refuser", null);
 
         // Assert réponse : 200 { id, statut: Refusee, soldeEnfant, stockRestant }, rien de plus
         Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
@@ -315,7 +315,7 @@ public class AchatsTests : TestIntegration
         Assert.Equal(100, (await RelireEnfant(lea.Id)).Solde);
 
         // L'achat disparaît de la liste d'attente du parent
-        var enAttente = await Client.GetFromJsonAsync<List<JsonElement>>("/achat/en-attente");
+        var enAttente = await ClientParent.GetFromJsonAsync<List<JsonElement>>("/achat/en-attente");
         Assert.NotNull(enAttente);
         Assert.Empty(enAttente);
     }
@@ -341,7 +341,7 @@ public class AchatsTests : TestIntegration
         await Contexte.Recompenses.InsertOneAsync(tablette);
 
         // Act
-        var reponse = await Client.PostAsync($"/achat/{attente.Id}/refuser", null);
+        var reponse = await ClientParent.PostAsync($"/achat/{attente.Id}/refuser", null);
 
         // Assert : Léa remboursée, son stock restauré et son entrée déverrouillée ; Tom intact
         Assert.Equal(HttpStatusCode.OK, reponse.StatusCode);
@@ -368,7 +368,7 @@ public class AchatsTests : TestIntegration
         var (lea, cinema, _) = await PreparerAchatEnAttente();
 
         // Act
-        var reponse = await Client.PostAsync($"/achat/{NouvelId()}/refuser", null);
+        var reponse = await ClientParent.PostAsync($"/achat/{NouvelId()}/refuser", null);
 
         // Assert : 404, rien de modifié
         await AssertErreur(reponse, HttpStatusCode.NotFound, "Achat introuvable");
@@ -382,11 +382,11 @@ public class AchatsTests : TestIntegration
     {
         // Arrange : premier refus réussi (solde 60 → 100, stock 1 → 2)
         var (lea, cinema, attente) = await PreparerAchatEnAttente();
-        var premier = await Client.PostAsync($"/achat/{attente.Id}/refuser", null);
+        var premier = await ClientParent.PostAsync($"/achat/{attente.Id}/refuser", null);
         Assert.Equal(HttpStatusCode.OK, premier.StatusCode);
 
         // Act : deuxième refus du même achat (double clic)
-        var reponse = await Client.PostAsync($"/achat/{attente.Id}/refuser", null);
+        var reponse = await ClientParent.PostAsync($"/achat/{attente.Id}/refuser", null);
 
         // Assert : 409 ; remboursé une seule fois, stock restauré une seule fois
         await AssertErreur(reponse, HttpStatusCode.Conflict, "Achat déjà validé ou refusé");
@@ -401,7 +401,7 @@ public class AchatsTests : TestIntegration
         var (lea, cinema, attente) = await PreparerAchatEnAttente(statutAchat: StatutAchat.Validee);
 
         // Act
-        var reponse = await Client.PostAsync($"/achat/{attente.Id}/refuser", null);
+        var reponse = await ClientParent.PostAsync($"/achat/{attente.Id}/refuser", null);
 
         // Assert : 409, pas de remboursement, stock inchangé
         await AssertErreur(reponse, HttpStatusCode.Conflict, "Achat déjà validé ou refusé");
@@ -417,7 +417,7 @@ public class AchatsTests : TestIntegration
         var (lea, cinema, _) = await PreparerAchatEnAttente();
 
         // Act
-        var reponse = await Client.PostAsync("/achat/abc/refuser", null);
+        var reponse = await ClientParent.PostAsync("/achat/abc/refuser", null);
 
         // Assert : 400 ProblemDetails, rien de modifié
         Assert.Equal(HttpStatusCode.BadRequest, reponse.StatusCode);

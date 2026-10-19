@@ -35,3 +35,7 @@ services:
     environment:
       # authSource=admin : l'utilisateur créé par MONGO_INITDB_ROOT_* vit dans la base "admin"
       MONGODB_URI: mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@mongo:27017/${MONGO_DB_NAME}?authSource=admin
+      # Signature des tokens JWT : clé secrète propre à chaque environnement (jamais commitée)
+      JWT_CLE: ${JWT_CLE}
+      JWT_EMETTEUR: ${JWT_EMETTEUR}
+      JWT_AUDIENCE: ${JWT_AUDIENCE}

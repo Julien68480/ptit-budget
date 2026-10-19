@@ -2,12 +2,14 @@
 using Api.Validation;
 using Application.Recompenses;
 using Domain;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Controllers;
 
 [ApiController]
 [Route("achat")]
+[Authorize(Roles = "Parent")]   // toutes les routes de ce controller sont côté parent
 public class AchatsController : ControllerBase
 {
     private readonly ServiceAchats _service;

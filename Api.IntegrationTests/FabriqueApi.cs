@@ -20,6 +20,17 @@ public class FabriqueApi : WebApplicationFactory<Program>
     // dérivée qui simule une panne (FabriqueApiSansBase).
     protected virtual string UriMongo => MongoUri;
 
+    // Réglages JWT des tests : valeurs FICTIVES, connues des tests pour vérifier les tokens.
+    // La vraie clé vit dans .env (jamais commité). HS256 exige une clé d'au moins 32 octets.
+    public const string JwtCle = "cle-fictive-reservee-aux-tests-0123456789abcdef";
+    public const string JwtEmetteur = "ptit-budget-api";
+    public const string JwtAudience = "ptit-budget-app";
+
+    // Limite des tentatives de login : très haute ici, car en test toutes les requêtes arrivent
+    // de la même « adresse » et les tests du login se connectent bien plus de 5 fois par minute.
+    // Les 429 sont testés avec une fabrique dédiée qui la redescend (FabriqueApiLoginLimite).
+    protected virtual int EssaisLoginParMinute => 100_000;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // Garde-fou : les tests vident les collections avant chaque test, on refuse
@@ -33,5 +44,9 @@ public class FabriqueApi : WebApplicationFactory<Program>
 
         builder.UseEnvironment("Testing");
         builder.UseSetting("MONGODB_URI", UriMongo);
+        builder.UseSetting("JWT_CLE", JwtCle);
+        builder.UseSetting("JWT_EMETTEUR", JwtEmetteur);
+        builder.UseSetting("JWT_AUDIENCE", JwtAudience);
+        builder.UseSetting("LOGIN_ESSAIS_PAR_MINUTE", EssaisLoginParMinute.ToString());
     }
 }
