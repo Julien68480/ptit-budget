@@ -2,12 +2,14 @@
 using Api.Requetes;
 using Api.Validation;
 using Application.Taches;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Controllers;
 
 [ApiController]
 [Route("realisation")]
+[Authorize(Roles = "Parent")]   // toutes les routes de ce controller sont côté parent
 public class RealisationsController : ControllerBase
 {
     private readonly ServiceRealisations _service;

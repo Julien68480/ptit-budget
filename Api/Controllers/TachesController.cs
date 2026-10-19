@@ -2,12 +2,14 @@
 using Api.Identite;
 using Api.Validation;
 using Application.Taches;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Api.Controllers;
 
 [ApiController]
 [Route("tache")]
+[Authorize(Roles = "Enfant")]   // toutes les routes de ce controller sont côté enfant
 public class TachesController : ControllerBase
 {
     private readonly ServiceTaches _service;
@@ -20,9 +22,7 @@ public class TachesController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> ListerTaches()
     {
-        var enfantId = Appelant.EnfantId(HttpContext);
-        if (!Identifiant.EstValide(enfantId))
-            return Problem(statusCode: 400, title: "Identifiant d'enfant manquant ou invalide (en-tête X-Enfant-Id).");
+        var enfantId = Appelant.Id(HttpContext);   // lu dans le token, jamais dans la requête
 
         var taches = await _service.ListerPourEnfant(enfantId);
         return Ok(taches.Select(TacheResumeDto.Depuis));
@@ -31,10 +31,8 @@ public class TachesController : ControllerBase
     [HttpPost("{id}/declarer")]
     public async Task<IActionResult> Declarer(string id)
     {
-        // 1. Validation du format, avant tout accès à la base (400, page 5)
-        var enfantId = Appelant.EnfantId(HttpContext);
-        if (!Identifiant.EstValide(enfantId))
-            return Problem(statusCode: 400, title: "Identifiant d'enfant manquant ou invalide (en-tête X-Enfant-Id).");
+        // 1. Identité lue dans le token, puis format de l'id vérifié avant tout accès à la base (400, page 5)
+        var enfantId = Appelant.Id(HttpContext);
         if (!Identifiant.EstValide(id))
             return Problem(statusCode: 400, title: "Identifiant de tâche invalide.");
 

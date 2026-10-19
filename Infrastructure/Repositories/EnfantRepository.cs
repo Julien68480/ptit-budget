@@ -19,9 +19,19 @@ public class EnfantRepository : IEnfantRepository
     {
         return await _context.Enfants.Find(e => e.Id == id).FirstOrDefaultAsync();
     }
-    public async Task CreerAsync(Enfant enfant)
+    public async Task<bool> TenterCreer(Enfant enfant)
     {
-        await _context.Enfants.InsertOneAsync(enfant);
+        try
+        {
+            await _context.Enfants.InsertOneAsync(enfant);
+            return true;
+        }
+        catch (MongoWriteException e) when (e.WriteError.Category == ServerErrorCategory.DuplicateKey)
+        {
+            // L'index unique sur pseudo a refusé l'insertion. L'exception du driver Mongo s'arrête ici :
+            // Application ne voit qu'un « non », sans dépendre de MongoDB.
+            return false;
+        }
     }
 
     public async Task<int?> TenterDebiterSolde(string enfantId, int montant)

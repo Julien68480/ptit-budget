@@ -111,19 +111,14 @@ public class RecompensesTests : TestIntegration
         Assert.Equal("Verrouillee", vueB.GetProperty("statut").GetString());
     }
 
-    [Theory]
-    [InlineData(null)]     // aucun en-tête X-Enfant-Id
-    [InlineData("abc")]    // en-tête présent, mais pas un identifiant valide
-    public async Task L05_Lister_SansIdentiteValide_Renvoie400(string? enfantId)
+    [Fact]
+    public async Task L05_Lister_SansToken_Renvoie401()
     {
-        // Arrange : un client sans en-tête, ou avec un id invalide
-        var client = enfantId is null ? Client : ClientEnfant(enfantId);
+        // Act : client anonyme (avant l'authentification : en-tête X-Enfant-Id absent → 400)
+        var reponse = await Client.GetAsync("/recompense");
 
-        // Act
-        var reponse = await client.GetAsync("/recompense");
-
-        // Assert : 400, au format ProblemDetails (convention de la page 5)
-        Assert.Equal(HttpStatusCode.BadRequest, reponse.StatusCode);
+        // Assert : 401, au format ProblemDetails (convention de la page 5)
+        Assert.Equal(HttpStatusCode.Unauthorized, reponse.StatusCode);
         Assert.Equal("application/problem+json", reponse.Content.Headers.ContentType?.MediaType);
     }
 
@@ -331,20 +326,33 @@ public class RecompensesTests : TestIntegration
         await AssertRecompenseInchangee(tablette);
     }
 
-    [Theory]
-    [InlineData("abc", true)]     // id de récompense invalide, enfant valide
-    [InlineData(null, false)]     // id de récompense valide, aucun en-tête X-Enfant-Id
-    public async Task A11_Acheter_IdentifiantInvalide_Renvoie400(string? idRecompense, bool avecEnfant)
+    [Fact]
+    public async Task A11_Acheter_IdentifiantDeRecompenseInvalide_Renvoie400()
     {
         // Arrange
         var (lea, cinema) = await PreparerAchat();
-        var client = avecEnfant ? ClientEnfant(lea.Id) : Client;
 
-        // Act
-        var reponse = await client.PostAsync($"/recompense/{idRecompense ?? cinema.Id}/acheter", null);
+        // Act : enfant connecté, mais id de récompense qui n'est pas un ObjectId
+        var reponse = await ClientEnfant(lea.Id).PostAsync("/recompense/abc/acheter", null);
 
         // Assert : 400 ProblemDetails, rien de modifié
         Assert.Equal(HttpStatusCode.BadRequest, reponse.StatusCode);
+        Assert.Equal("application/problem+json", reponse.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(100, (await RelireEnfant(lea.Id)).Solde);
+        await AssertRecompenseInchangee(cinema);
+    }
+
+    [Fact]
+    public async Task A12_Acheter_SansToken_Renvoie401EtRienNeChange()
+    {
+        // Arrange
+        var (lea, cinema) = await PreparerAchat();
+
+        // Act : client anonyme (avant l'authentification : cas « en-tête absent » d'A-11, en 400)
+        var reponse = await Client.PostAsync($"/recompense/{cinema.Id}/acheter", null);
+
+        // Assert : 401 ProblemDetails, solde et récompense inchangés
+        Assert.Equal(HttpStatusCode.Unauthorized, reponse.StatusCode);
         Assert.Equal("application/problem+json", reponse.Content.Headers.ContentType?.MediaType);
         Assert.Equal(100, (await RelireEnfant(lea.Id)).Solde);
         await AssertRecompenseInchangee(cinema);

@@ -4,6 +4,7 @@ using MongoDB.Driver;
 using Application.Interfaces;
 using Infrastructure.Repositories;
 using Infrastructure.Mapping;
+using Infrastructure.Securite;
 
 namespace Infrastructure;
 
@@ -50,6 +51,25 @@ public static class DependencyInjection
         services.AddScoped<IEnfantRepository, EnfantRepository>();
         services.AddScoped<ITacheRepository, TacheRepository>();
         services.AddScoped<IRecompenseRepository, RecompenseRepository>();
+
+        services.AddScoped<IUtilisateurRepository, UtilisateurRepository>();
+
+        // Hacheur sans état : une seule instance suffit pour toute l'application.
+        services.AddSingleton<IHacheurMotDePasse, HacheurMotDePasse>();
+
+        // JWT : réglages lus comme MONGODB_URI. On refuse de démarrer sans clé, ou avec une clé
+        // trop courte (HS256 exige au moins 32 octets) : jamais d'API qui signe avec une clé faible.
+        var cleJwt = configuration["JWT_CLE"];
+        if (string.IsNullOrWhiteSpace(cleJwt) || System.Text.Encoding.UTF8.GetByteCount(cleJwt) < 32)
+            throw new InvalidOperationException(
+                "La variable d'environnement JWT_CLE est manquante ou trop courte (32 octets minimum). " +
+                "Génère-en une avec : openssl rand -base64 48");
+        var reglagesJwt = new ReglagesJwt(
+            cleJwt,
+            configuration["JWT_EMETTEUR"] ?? throw new InvalidOperationException("La variable d'environnement JWT_EMETTEUR est manquante."),
+            configuration["JWT_AUDIENCE"] ?? throw new InvalidOperationException("La variable d'environnement JWT_AUDIENCE est manquante."));
+        services.AddSingleton(reglagesJwt);
+        services.AddSingleton<IGenerateurToken, GenerateurJwt>();
 
         return services;
     }
