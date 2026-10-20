@@ -37,5 +37,10 @@ test:
     MONGO_INITDB_ROOT_PASSWORD: change_me_test
     # Lue par FabriqueApi à la place de localhost:27018 ; le nom de base finit bien par "_test".
     MONGODB_URI_TESTS: "mongodb://admin_test:change_me_test@mongo:27017/ptitbudget_test?authSource=admin"
+    # Diagnostic (temporaire) : affiche les logs du conteneur mongo dans le log du job.
+    CI_DEBUG_SERVICES: "true"
   script:
+    # Attend que Mongo écoute sur son port (60 s max) : sinon le job échoue tout de suite,
+    # au lieu de laisser chaque test attendre 30 s (169 x 30 s = plus d'une heure).
+    - timeout 60 bash -c 'until (echo > /dev/tcp/mongo/27017) 2>/dev/null; do sleep 1; done'
     - dotnet test PtitBudget.sln --configuration Release   # échoue si un seul test échoue
