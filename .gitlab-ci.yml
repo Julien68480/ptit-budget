@@ -9,6 +9,7 @@
 stages:
   - build
   - test   # ne démarre que si tous les jobs de build ont réussi
+  - publish
 
 default:
   tags: [salle-101]   # envoie chaque job vers le runner partagé, sinon il reste en attente (pending)
@@ -49,3 +50,19 @@ test:
     # au lieu de laisser chaque test attendre 30 s (169 x 30 s = plus d'une heure).
     - timeout 60 bash -c 'until (echo > /dev/tcp/mongo/27017) 2>/dev/null; do sleep 1; done'
     - dotnet test PtitBudget.sln --configuration Release   # échoue si un seul test échoue
+publish:
+  stage: publish
+  image: docker:27
+  services:
+    - name: docker:27-dind
+      alias: docker
+      command: ["--insecure-registry=10.6.0.9:5000"]   # registry en HTTP
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""   # pas de volume /certs partagé sur ce runner
+    IMAGE: 10.6.0.9:5000/julien-simon/ptit-budget-api
+  script:
+    - timeout 60 sh -c 'until docker info >/dev/null 2>&1; do sleep 1; done'
+    - docker build -t "$IMAGE:$CI_COMMIT_SHORT_SHA" -t "$IMAGE:latest" .
+    - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
+    - docker push "$IMAGE:latest"
