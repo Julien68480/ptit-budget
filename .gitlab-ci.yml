@@ -4,10 +4,11 @@
 # runner n°217 sur le serveur Salle-101 (10.6.0.9), executor "docker" : chaque job tourne
 # dans un conteneur neuf, créé à partir de l'image indiquée par le job, puis détruit.
 #
-# Étapes ajoutées une par une : build (ici), puis test, publish et deploy.
+# Étapes ajoutées une par une : build, test (ici), puis publish et deploy.
 
 stages:
   - build
+  - test   # ne démarre que si tous les jobs de build ont réussi
 
 default:
   tags: [salle-101]   # envoie chaque job vers le runner partagé, sinon il reste en attente (pending)
@@ -19,3 +20,22 @@ build:
   script:
     - dotnet restore PtitBudget.sln                                  # télécharge les paquets NuGet
     - dotnet build PtitBudget.sln --configuration Release --no-restore   # compile, échoue à la moindre erreur
+
+# TEST : lance tous les tests (unitaires Domain.Tests + intégration Api.IntegrationTests).
+# Les tests d'intégration démarrent l'API en mémoire (WebApplicationFactory, FabriqueApi)
+# et ont besoin d'un vrai MongoDB : il est fourni par le service ci-dessous.
+test:
+  stage: test
+  image: mcr.microsoft.com/dotnet/sdk:8.0
+  services:
+    - name: mongo:8.0   # même version que docker-compose.yml ; conteneur neuf et vide, détruit en fin de job
+      alias: mongo      # nom sous lequel le job joint ce Mongo (mongo:27017)
+  variables:
+    # Compte administrateur créé par l'image mongo à son premier démarrage.
+    # Valeurs FICTIVES, les mêmes que .env.test.example : base jetable, rien de sensible.
+    MONGO_INITDB_ROOT_USERNAME: admin_test
+    MONGO_INITDB_ROOT_PASSWORD: change_me_test
+    # Lue par FabriqueApi à la place de localhost:27018 ; le nom de base finit bien par "_test".
+    MONGODB_URI_TESTS: "mongodb://admin_test:change_me_test@mongo:27017/ptitbudget_test?authSource=admin"
+  script:
+    - dotnet test PtitBudget.sln --configuration Release   # échoue si un seul test échoue
