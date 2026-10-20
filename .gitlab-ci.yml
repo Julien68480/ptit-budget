@@ -30,6 +30,13 @@ test:
   services:
     - name: mongo:8.0   # même version que docker-compose.yml ; conteneur neuf et vide, détruit en fin de job
       alias: mongo      # nom sous lequel le job joint ce Mongo (mongo:27017)
+      variables:
+        # Contournement de l'incompatibilité MongoDB 8 / noyaux Linux 6.19 à 7.0.13
+        # (https://jira.mongodb.org/browse/SERVER-121912) : l'image met rseq=0, ce qui laisse
+        # TCMalloc utiliser rseq (cassé sur ces noyaux, mongod refuse de démarrer) ; rseq=1 le
+        # rend à la glibc. Placée sur le service seul : le conteneur .NET ne la reçoit pas.
+        # À retirer quand le serveur aura un noyau ≥ 7.0.14.
+        GLIBC_TUNABLES: "glibc.pthread.rseq=1"
   variables:
     # Compte administrateur créé par l'image mongo à son premier démarrage.
     # Valeurs FICTIVES, les mêmes que .env.test.example : base jetable, rien de sensible.
@@ -37,8 +44,6 @@ test:
     MONGO_INITDB_ROOT_PASSWORD: change_me_test
     # Lue par FabriqueApi à la place de localhost:27018 ; le nom de base finit bien par "_test".
     MONGODB_URI_TESTS: "mongodb://admin_test:change_me_test@mongo:27017/ptitbudget_test?authSource=admin"
-    # Diagnostic (temporaire) : affiche les logs du conteneur mongo dans le log du job.
-    CI_DEBUG_SERVICES: "true"
   script:
     # Attend que Mongo écoute sur son port (60 s max) : sinon le job échoue tout de suite,
     # au lieu de laisser chaque test attendre 30 s (169 x 30 s = plus d'une heure).
