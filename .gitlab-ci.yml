@@ -83,7 +83,11 @@ deploy:
     - apk add --no-cache openssh-client                          # ssh et scp (absents d'alpine)
     - mkdir -p ~/.ssh && chmod 700 ~/.ssh
     - cp "$SSH_KNOWN_HOSTS" ~/.ssh/known_hosts                   # empreintes du serveur : vérification stricte gardée
-    - cp "$SSH_PRIVATE_KEY" ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519   # ssh refuse une clé lisible par d'autres
+    # Clé privée recopiée en retirant les \r (copier-coller) et en ajoutant le retour à la ligne final
+    # que la zone de saisie de GitLab perd souvent (sinon : « Load key: error in libcrypto »).
+    - tr -d '\r' < "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519 && echo >> ~/.ssh/id_ed25519
+    - chmod 600 ~/.ssh/id_ed25519                                # ssh refuse une clé lisible par d'autres
+    - ssh-keygen -l -f ~/.ssh/id_ed25519                         # affiche l'EMPREINTE (publique) : prouve que la clé est lisible
   script:
     - scp docker-compose.yml docker-compose.prod.yml "$SERVEUR:ptit-budget/"   # compose à jour avec le commit
     - ssh "$SERVEUR" "cd ptit-budget && export API_IMAGE=$IMAGE:$CI_COMMIT_SHORT_SHA && $COMPOSE pull api && $COMPOSE up -d --wait --wait-timeout 120"
