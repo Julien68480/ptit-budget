@@ -30,8 +30,12 @@ Arrêt : `down` suffit, le `tmpfs` fait disparaître les données automatiquemen
 
 ## Prod
 
+L'API n'est pas construite sur place : son image est publiée par la CI (stage `publish`)
+et téléchargée depuis le registry, choisie par `API_IMAGE` dans `.env.prod`.
+
 ```bash
-docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml up --build -d
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml pull api
+docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
 
 Arrêt (⚠️ ne JAMAIS ajouter `-v` en prod : ça supprimerait le volume `mongo_prod`) :
@@ -45,5 +49,6 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml down
   en dev avec le code monté en bind mount (volume `.:/src`) pour voir les
   modifications sans reconstruire l'image.
 - `Dockerfile` : build multi-stage (SDK pour compiler, puis image runtime
-  seule, plus légère) utilisé en test et en prod — pas de rechargement à
-  chaud, c'est un build figé comme celui qui tournera réellement.
+  seule, plus légère) utilisé en test et par la CI pour l'image de prod —
+  pas de rechargement à chaud, c'est un build figé comme celui qui tournera
+  réellement.

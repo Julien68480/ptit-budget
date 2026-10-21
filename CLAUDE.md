@@ -216,7 +216,7 @@ Nécessite une variable d'environnement `MONGODB_URI` valide (l'app lève une ex
    make up-test
    make down-test
    ```
-4. Prod (build figé, volume Mongo persistant) :
+4. Prod (image publiée par la CI, choisie par `API_IMAGE` dans `.env.prod`, volume Mongo persistant) :
    ```bash
    make up-prod
    make down-prod   # ne jamais ajouter -v : supprimerait le volume mongo_prod
