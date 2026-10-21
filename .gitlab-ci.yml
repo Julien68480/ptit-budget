@@ -4,12 +4,16 @@
 # runner n°217 sur le serveur Salle-101 (10.6.0.9), executor "docker" : chaque job tourne
 # dans un conteneur neuf, créé à partir de l'image indiquée par le job, puis détruit.
 #
-# Étapes ajoutées une par une : build, test (ici), puis publish et deploy.
+# Stages : build → test → publish (image vers le registry) → deploy (serveur de prod 10.6.0.15).
 
 stages:
   - build
   - test   # ne démarre que si tous les jobs de build ont réussi
   - publish
+  - deploy
+
+variables:
+  IMAGE: 10.6.0.9:5000/julien-simon/ptit-budget-api   # remonté ici : publish ET deploy en ont besoin
 
 default:
   tags: [salle-101]   # envoie chaque job vers le runner partagé, sinon il reste en attente (pending)
@@ -50,6 +54,7 @@ test:
     # au lieu de laisser chaque test attendre 30 s (169 x 30 s = plus d'une heure).
     - timeout 60 bash -c 'until (echo > /dev/tcp/mongo/27017) 2>/dev/null; do sleep 1; done'
     - dotnet test PtitBudget.sln --configuration Release   # échoue si un seul test échoue
+
 publish:
   stage: publish
   image: docker:27
@@ -60,9 +65,25 @@ publish:
   variables:
     DOCKER_HOST: tcp://docker:2375
     DOCKER_TLS_CERTDIR: ""   # pas de volume /certs partagé sur ce runner
-    IMAGE: 10.6.0.9:5000/julien-simon/ptit-budget-api
   script:
     - timeout 60 sh -c 'until docker info >/dev/null 2>&1; do sleep 1; done'
     - docker build -t "$IMAGE:$CI_COMMIT_SHORT_SHA" -t "$IMAGE:latest" .
     - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
     - docker push "$IMAGE:latest"
+
+# DEPLOY : le serveur de prod télécharge l'image de CE commit et relance l'API.
+# Aucun code source n'y est copié, seulement les 2 fichiers compose.
+deploy:
+  stage: deploy
+  image: alpine:3.20
+  variables:
+    SERVEUR: ptitbudget@10.6.0.15
+    COMPOSE: docker compose -p ptit_budget-prod --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml
+  before_script:
+    - apk add --no-cache openssh-client                          # ssh et scp (absents d'alpine)
+    - mkdir -p ~/.ssh && chmod 700 ~/.ssh
+    - cp "$SSH_KNOWN_HOSTS" ~/.ssh/known_hosts                   # empreintes du serveur : vérification stricte gardée
+    - cp "$SSH_PRIVATE_KEY" ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519   # ssh refuse une clé lisible par d'autres
+  script:
+    - scp docker-compose.yml docker-compose.prod.yml "$SERVEUR:ptit-budget/"   # compose à jour avec le commit
+    - ssh "$SERVEUR" "cd ptit-budget && export API_IMAGE=$IMAGE:$CI_COMMIT_SHORT_SHA && $COMPOSE pull api && $COMPOSE up -d --wait --wait-timeout 120"
