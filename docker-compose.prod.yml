@@ -20,6 +20,11 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://0.0.0.0:8080
+      # Mots de passe des comptes du jeu initial de prod (julien, arya, hanae), hachés au premier
+      # démarrage, seulement si la base est vide. Ensuite ils ne sont plus lus.
+      MDP_PROD_JULIEN: ${MDP_PROD_JULIEN}
+      MDP_PROD_ARYA: ${MDP_PROD_ARYA}
+      MDP_PROD_HANAE: ${MDP_PROD_HANAE}
 
 volumes:
   mongo_prod:
