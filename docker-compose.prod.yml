@@ -2,7 +2,7 @@
 # Mongo : conteneurisé (contrainte non négociable du fil rouge : "Docker
 # obligatoire pour le backend + MongoDB, 2 services" -> pas de Mongo Atlas ici),
 # volume dédié et isolé, jamais de port exposé vers l'extérieur.
-# Api : build de production (Dockerfile multi-stage, image minimale sans SDK).
+# Api : image publiée par la CI (stage publish), téléchargée depuis le registry.
 
 services:
   mongo:
@@ -12,9 +12,8 @@ services:
     # Volontairement pas de "ports" : Mongo reste invisible depuis l'extérieur du conteneur.
 
   api:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    # Image construite et poussée par le stage publish de la CI (jamais de build sur le serveur)
+    image: ${API_IMAGE}
     restart: always
     ports:
       - "${API_PORT}:8080"
