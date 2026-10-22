@@ -159,7 +159,7 @@ front/
 │   └── adapters/     # appels HTTP, stockage local (SQLite/AsyncStorage)
 ```
 
-Projet créé le 22/10/2026 (`create-expo-app`, modèle `blank-typescript`, Expo SDK 58, React Native 0.88). L'adresse de l'API est lue dans `front/.env` (`EXPO_PUBLIC_API_URL`, jamais commité ; modèle `front/.env.example`) : prod `http://10.6.0.15:8102`, ou back de dev du PC via son IP (`hostname -I`), jamais `localhost` (c'est le téléphone qui appelle). Le téléphone doit être sur un réseau qui joint cette adresse. Toujours ajouter une bibliothèque avec `npx expo install` (versions compatibles avec le SDK), voir `front/AGENTS.md`.
+Projet créé le 22/10/2026 (`create-expo-app`, modèle `blank-typescript`, Expo SDK 57, React Native 0.86 : la version que fait tourner Expo Go 57 du Play Store ; ne pas monter de SDK tant qu'Expo Go ne suit pas). L'adresse de l'API est lue dans `front/.env` (`EXPO_PUBLIC_API_URL`, jamais commité ; modèle `front/.env.example`) : prod `http://10.6.0.15:8102`, ou back de dev du PC via son IP (`hostname -I`), jamais `localhost` (c'est le téléphone qui appelle). Le téléphone doit être sur un réseau qui joint cette adresse. Toujours ajouter une bibliothèque avec `npx expo install` (versions compatibles avec le SDK), voir `front/AGENTS.md`.
 
 **Gestion des erreurs d'authentification côté front (décision du 19/10/2026)**, centralisée dans l'adapter HTTP (`front/src/adapters/`), jamais dans les écrans :
 - **401** (token absent/invalide/expiré) → effacer le token, renvoyer vers l'écran de connexion ;
