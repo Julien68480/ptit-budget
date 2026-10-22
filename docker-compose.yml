@@ -14,6 +14,9 @@ services:
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_USERNAME}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
+      # Contournement SERVER-121912 (MongoDB 8 / noyaux Linux 6.19 à 7.0.13, dont la prod en 7.0.0) :
+      # rseq rendu à la glibc, sinon mongod refuse de démarrer. À retirer avec un noyau ≥ 7.0.14.
+      GLIBC_TUNABLES: "glibc.pthread.rseq=1"
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
       start_period: 30s

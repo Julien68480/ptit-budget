@@ -1,0 +1,99 @@
+# .gitlab-ci.yml — pipeline CI/CD de ptit-budget (FR403-904)
+#
+# Exécuté par le runner de projet DÉJÀ installé par un autre étudiant (pas de nouveau runner) :
+# runner n°217 sur le serveur Salle-101 (10.6.0.9), executor "docker" : chaque job tourne
+# dans un conteneur neuf, créé à partir de l'image indiquée par le job, puis détruit.
+#
+# Stages : build → test → publish (image vers le registry) → deploy (serveur de prod 10.6.0.15).
+
+stages:
+  - build
+  - test   # ne démarre que si tous les jobs de build ont réussi
+  - publish
+  - deploy
+
+variables:
+  IMAGE: 10.6.0.9:5000/julien-simon/ptit-budget-api   # remonté ici : publish ET deploy en ont besoin
+
+default:
+  tags: [salle-101]   # envoie chaque job vers le runner partagé, sinon il reste en attente (pending)
+
+# BUILD : vérifie que toute la solution compile (les 6 projets de PtitBudget.sln).
+build:
+  stage: build
+  image: mcr.microsoft.com/dotnet/sdk:8.0   # même SDK que la première étape du Dockerfile
+  script:
+    - dotnet restore PtitBudget.sln                                  # télécharge les paquets NuGet
+    - dotnet build PtitBudget.sln --configuration Release --no-restore   # compile, échoue à la moindre erreur
+
+# TEST : lance tous les tests (unitaires Domain.Tests + intégration Api.IntegrationTests).
+# Les tests d'intégration démarrent l'API en mémoire (WebApplicationFactory, FabriqueApi)
+# et ont besoin d'un vrai MongoDB : il est fourni par le service ci-dessous.
+test:
+  stage: test
+  image: mcr.microsoft.com/dotnet/sdk:8.0
+  services:
+    - name: mongo:8.0   # même version que docker-compose.yml ; conteneur neuf et vide, détruit en fin de job
+      alias: mongo      # nom sous lequel le job joint ce Mongo (mongo:27017)
+      variables:
+        # Contournement de l'incompatibilité MongoDB 8 / noyaux Linux 6.19 à 7.0.13
+        # (https://jira.mongodb.org/browse/SERVER-121912) : l'image met rseq=0, ce qui laisse
+        # TCMalloc utiliser rseq (cassé sur ces noyaux, mongod refuse de démarrer) ; rseq=1 le
+        # rend à la glibc. Placée sur le service seul : le conteneur .NET ne la reçoit pas.
+        # À retirer quand le serveur aura un noyau ≥ 7.0.14.
+        GLIBC_TUNABLES: "glibc.pthread.rseq=1"
+  variables:
+    # Compte administrateur créé par l'image mongo à son premier démarrage.
+    # Valeurs FICTIVES, les mêmes que .env.test.example : base jetable, rien de sensible.
+    MONGO_INITDB_ROOT_USERNAME: admin_test
+    MONGO_INITDB_ROOT_PASSWORD: change_me_test
+    # Lue par FabriqueApi à la place de localhost:27018 ; le nom de base finit bien par "_test".
+    MONGODB_URI_TESTS: "mongodb://admin_test:change_me_test@mongo:27017/ptitbudget_test?authSource=admin"
+  script:
+    # Attend que Mongo écoute sur son port (60 s max) : sinon le job échoue tout de suite,
+    # au lieu de laisser chaque test attendre 30 s (169 x 30 s = plus d'une heure).
+    - timeout 60 bash -c 'until (echo > /dev/tcp/mongo/27017) 2>/dev/null; do sleep 1; done'
+    - dotnet test PtitBudget.sln --configuration Release   # échoue si un seul test échoue
+
+publish:
+  stage: publish
+  rules:
+    # Seulement sur main (branche par défaut) : le tag latest désigne toujours la version présentée,
+    # jamais une branche de travail en cours.
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  image: docker:27
+  services:
+    - name: docker:27-dind
+      alias: docker
+      command: ["--insecure-registry=10.6.0.9:5000"]   # registry en HTTP
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""   # pas de volume /certs partagé sur ce runner
+  script:
+    - timeout 60 sh -c 'until docker info >/dev/null 2>&1; do sleep 1; done'
+    - docker build -t "$IMAGE:$CI_COMMIT_SHORT_SHA" -t "$IMAGE:latest" .
+    - docker push "$IMAGE:$CI_COMMIT_SHORT_SHA"
+    - docker push "$IMAGE:latest"
+
+# DEPLOY : le serveur de prod télécharge l'image de CE commit et relance l'API.
+# Aucun code source n'y est copié, seulement les 2 fichiers compose.
+deploy:
+  stage: deploy
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH   # seulement sur main : on ne déploie que ce qui y a été mergé
+  image: alpine:3.20
+  variables:
+    SERVEUR: ptitbudget@10.6.0.15
+    COMPOSE: docker compose -p ptit_budget-prod --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml
+  before_script:
+    - apk add --no-cache openssh-client                          # ssh et scp (absents d'alpine)
+    - mkdir -p ~/.ssh && chmod 700 ~/.ssh
+    - cp "$SSH_KNOWN_HOSTS" ~/.ssh/known_hosts                   # empreintes du serveur : vérification stricte gardée
+    # Clé privée recopiée en retirant les \r (copier-coller) et en ajoutant le retour à la ligne final
+    # que la zone de saisie de GitLab perd souvent (sinon : « Load key: error in libcrypto »).
+    - tr -d '\r' < "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519 && echo >> ~/.ssh/id_ed25519
+    - chmod 600 ~/.ssh/id_ed25519                                # ssh refuse une clé lisible par d'autres
+    - ssh-keygen -l -f ~/.ssh/id_ed25519                         # affiche l'EMPREINTE (publique) : prouve que la clé est lisible
+  script:
+    - scp docker-compose.yml docker-compose.prod.yml "$SERVEUR:ptit-budget/"   # compose à jour avec le commit
+    - ssh "$SERVEUR" "cd ptit-budget && export API_IMAGE=$IMAGE:$CI_COMMIT_SHORT_SHA && $COMPOSE pull api && $COMPOSE up -d --wait --wait-timeout 120"

@@ -64,9 +64,10 @@ down-test: .env.test
 mongo-test: .env.test
 	$(COMPOSE) -f docker-compose.test.yml --env-file .env.test -p $(PROJECT)-test up -d mongo
 
-## --- PROD : build figé, Mongo isolé avec volume persistant ---
+## --- PROD : image de la CI, Mongo isolé avec volume persistant ---
 up-prod: .env.prod
-	$(COMPOSE) -f docker-compose.prod.yml --env-file .env.prod -p $(PROJECT)-prod up --build -d
+	$(COMPOSE) -f docker-compose.prod.yml --env-file .env.prod -p $(PROJECT)-prod pull api
+	$(COMPOSE) -f docker-compose.prod.yml --env-file .env.prod -p $(PROJECT)-prod up -d
 
 # Volontairement PAS de cible "down-prod-v" ou équivalent avec -v :
 # DOCKER.md est formel, -v en prod supprimerait le volume mongo_prod.
