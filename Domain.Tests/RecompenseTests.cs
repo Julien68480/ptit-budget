@@ -35,7 +35,7 @@ public class RecompenseTests
         // Assert
         Assert.Equal(20, resultat);
     }
-    
+
     [Fact]
     public void HaussePrix_EgalPrixMax_AjouteLeTauxAuPrixActuel()
     {
