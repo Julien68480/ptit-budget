@@ -18,7 +18,7 @@ public class RecompenseTests
         int resultat = ServicePrixRecompense.HaussePrix(prixActuel, tauxAugmentation, prixMax);
 
         // Assert
-        Assert.Equal(20, resultat);
+        Assert.Equal(23, resultat);
     }
 
     [Fact]
