@@ -132,6 +132,18 @@ if (app.Environment.IsDevelopment())
         app.Logger.LogWarning("{Variable} absente de .env.dev : ce compte de dev ne pourra pas se connecter.", variable);
 }
 
+if (app.Environment.IsProduction())
+{
+    // Jeu de données initial de prod (FR403-985) : la famille de démonstration, seulement si la base
+    // ne contient encore aucun utilisateur. Mots de passe MDP_PROD_* lus dans .env.prod : s'il en
+    // manque un, exception → l'API ne démarre pas (mieux qu'une prod où personne ne peut se connecter).
+    using var scope = app.Services.CreateScope();
+    await JeuDeDonneesProd.InitialiserSiVide(
+        scope.ServiceProvider.GetRequiredService<MongoDbContext>(),
+        scope.ServiceProvider.GetRequiredService<IHacheurMotDePasse>(),
+        app.Configuration);
+}
+
 app.UseHttpsRedirection();                                  // redirige HTTP vers HTTPS
 app.UseRateLimiter();                                       // 0. trop d'essais ? (seulement les routes marquées [EnableRateLimiting])
 app.UseAuthentication();                                   // 1. qui appelle ? (lit et vérifie le token)
