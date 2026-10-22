@@ -57,6 +57,10 @@ test:
 
 publish:
   stage: publish
+  rules:
+    # Seulement sur main (branche par défaut) : le tag latest désigne toujours la version présentée,
+    # jamais une branche de travail en cours.
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   image: docker:27
   services:
     - name: docker:27-dind
@@ -75,6 +79,8 @@ publish:
 # Aucun code source n'y est copié, seulement les 2 fichiers compose.
 deploy:
   stage: deploy
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH   # seulement sur main : on ne déploie que ce qui y a été mergé
   image: alpine:3.20
   variables:
     SERVEUR: ptitbudget@10.6.0.15
