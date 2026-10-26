@@ -22,7 +22,7 @@ export function MesTaches({ utilisateurId, surDeconnexion }: Props) {
     <View style={styles.ecran}>
       <EnTete surtitre="Bonjour !" titre="Mes tâches" surDeconnexion={surDeconnexion} />
       <Liste
-        donnees={donnees?.taches ?? null}
+        donnees={donnees?.liste ?? null}
         erreur={erreur}
         chargement={chargement}
         actualiser={actualiser}

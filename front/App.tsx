@@ -24,7 +24,7 @@ export default function App() {
     <>
       {session === null && <Connexion surConnexion={setSession} />}
       {session?.role === 'Enfant' && <MesTaches utilisateurId={session.id} surDeconnexion={deconnexion} />}
-      {session?.role === 'Parent' && <TachesAValider surDeconnexion={deconnexion} />}
+      {session?.role === 'Parent' && <TachesAValider utilisateurId={session.id} surDeconnexion={deconnexion} />}
       {/* texte de la barre d'état en blanc sur le bandeau violet, en sombre sur l'écran de connexion */}
       <StatusBar style={session ? 'light' : 'dark'} />
     </>

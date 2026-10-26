@@ -26,6 +26,20 @@ const MIGRATIONS = [
      mis_a_jour_le   TEXT    NOT NULL,
      PRIMARY KEY (utilisateur_id, id)
    );`,
+
+  // Version 2 : copie de GET /realisation/en-attente (côté parent). Ajoutée sans toucher à la
+  // version 1 : sur un téléphone déjà en version 1, seule cette étape s'exécute et la copie
+  // des tâches est conservée.
+  `CREATE TABLE realisations_en_attente (
+     utilisateur_id   TEXT NOT NULL,
+     id               TEXT NOT NULL,
+     titre            TEXT NOT NULL,
+     enfant_id        TEXT NOT NULL,
+     enfant_prenom    TEXT NOT NULL,
+     date_declaration TEXT NOT NULL,
+     mis_a_jour_le    TEXT NOT NULL,
+     PRIMARY KEY (utilisateur_id, id)
+   );`,
 ];
 
 // Une seule ouverture pour toute l'app : la promesse est gardée, et tous les appels l'attendent.

@@ -1,5 +1,6 @@
 import { Tache } from '../domain/taches';
 import { baseLocale } from './baseLocale';
+import { CopieLocale } from './horsLigne';
 
 // Copie locale des tâches d'un utilisateur (table « taches » de baseLocale.ts).
 
@@ -14,8 +15,6 @@ type LigneTache = {
   execution_faite: number;
   mis_a_jour_le: string;
 };
-
-export type TachesLocales = { taches: Tache[]; misAJourLe: string };
 
 // Remplace la copie de cet utilisateur par la liste reçue de l'API.
 // Tout dans UNE transaction exclusive : si l'app s'arrête au milieu, SQLite annule tout et
@@ -41,7 +40,7 @@ export async function enregistrerTaches(utilisateurId: string, taches: Tache[]) 
 
 // Dernière copie de cet utilisateur, ou null s'il n'y en a jamais eu
 // (aucun chargement réussi sur ce téléphone).
-export async function lireTaches(utilisateurId: string): Promise<TachesLocales | null> {
+export async function lireTaches(utilisateurId: string): Promise<CopieLocale<Tache> | null> {
   const base = await baseLocale();
   const lignes = await base.getAllAsync<LigneTache>(
     'SELECT * FROM taches WHERE utilisateur_id = ? ORDER BY rowid',
@@ -50,7 +49,7 @@ export async function lireTaches(utilisateurId: string): Promise<TachesLocales |
   if (lignes.length === 0) return null;
 
   return {
-    taches: lignes.map((l) => ({
+    liste: lignes.map((l) => ({
       id: l.id,
       titre: l.titre,
       description: l.description,

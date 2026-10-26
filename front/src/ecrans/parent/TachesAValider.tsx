@@ -1,26 +1,32 @@
+import { useCallback } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { listerRealisationsEnAttente } from '../../adapters/taches';
+import { chargerRealisationsEnAttente } from '../../adapters/taches';
 import { RealisationEnAttente } from '../../domain/taches';
+import { BandeauHorsLigne } from '../../ui/BandeauHorsLigne';
 import { EnTete } from '../../ui/EnTete';
 import { Liste } from '../../ui/Liste';
 import { useChargement } from '../../ui/useChargement';
 import { arrondi, couleurs } from '../../ui/theme';
 
-type Props = { surDeconnexion: () => void };
+type Props = { utilisateurId: string; surDeconnexion: () => void };
 
 // Écran « Espace parent » de la maquette : les tâches déclarées par les enfants, à valider.
-export function TachesAValider({ surDeconnexion }: Props) {
-  const { donnees, erreur, chargement, actualiser } = useChargement(listerRealisationsEnAttente);
+// Hors ligne, la dernière copie enregistrée sur le téléphone, avec un bandeau
+// (consultation seulement : valider ou refuser exigera le réseau, décision du 26/10/2026).
+export function TachesAValider({ utilisateurId, surDeconnexion }: Props) {
+  const charger = useCallback(() => chargerRealisationsEnAttente(utilisateurId), [utilisateurId]);
+  const { donnees, erreur, chargement, actualiser } = useChargement(charger);
 
   return (
     <View style={styles.ecran}>
       <EnTete surtitre="ESPACE PARENT" titre="Tâches à valider" surDeconnexion={surDeconnexion} />
       <Liste
-        donnees={donnees}
+        donnees={donnees?.liste ?? null}
         erreur={erreur}
         chargement={chargement}
         actualiser={actualiser}
         messageVide="Aucune tâche à valider."
+        bandeau={donnees?.horsLigne ? <BandeauHorsLigne misAJourLe={donnees.misAJourLe} /> : undefined}
         rendu={(realisation) => <CarteRealisation realisation={realisation} />}
       />
     </View>
