@@ -37,11 +37,29 @@ public class ServiceRealisations
         }
 
         // 2. Crédit du solde, seulement si l'étape 1 a réussi : jamais de double crédit.
-        // Enfant absent = incohérence de données (jamais de suppression dans le MVP) : erreur 500 visible.
-        var solde = await _enfants.CrediterSolde(realisation.EnfantId, realisation.GainTotal!.Value)
-            ?? throw new InvalidOperationException($"Enfant introuvable pour la réalisation {realisationId}.");
+        // Panne pendant le crédit : on remet la réalisation en attente AVANT de laisser passer l'erreur (500),
+        // pour que le parent puisse la valider à nouveau (sinon : validée, mais jamais créditée).
+        int? solde;
+        try
+        {
+            solde = await _enfants.CrediterSolde(realisation.EnfantId, realisation.GainTotal!.Value);
+        }
+        catch
+        {
+            await _taches.AnnulerValidation(realisationId);
+            throw;
+        }
+        if (solde is not null)
+            return ResultatValidation.Reussite(realisation, solde.Value);
 
-        return ResultatValidation.Reussite(realisation, solde);
+        // 3. Crédit refusé : compensation, la réalisation redevient DeclareeFaite (rien n'a été crédité).
+        await _taches.AnnulerValidation(realisationId);
+
+        // Enfant absent = incohérence de données (jamais de suppression dans le MVP) : erreur 500 visible.
+        // Enfant présent = le crédit ferait dépasser le solde maximal (grands montants) : règle métier.
+        if (await _enfants.ObtenirParId(realisation.EnfantId) is null)
+            throw new InvalidOperationException($"Enfant introuvable pour la réalisation {realisationId}.");
+        return ResultatValidation.Echec(ErreurRealisation.SoldeMaximalAtteint);
     }
 
     // Refus d'une réalisation par le parent : un seul document modifié (la tâche), aucun solde.

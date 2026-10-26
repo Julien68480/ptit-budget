@@ -37,6 +37,11 @@ public interface IRecompenseRepository
     // Renvoie le stock restant, ou null si rien n'a été modifié.
     Task<int?> TenterRefuserAchat(string recompenseId, string achatId, TypeRecompense type, string enfantId);
 
+    // Compensation d'un refus dont le remboursement a échoué : si l'achat est ENCORE Refusee et la récompense
+    // (ou l'entrée de l'acheteur) ENCORE Disponible avec du stock, remet l'achat EnAttenteDeValidation,
+    // reprend le stock (- 1) et reverrouille. Renvoie false si rien n'a été modifié (état changé entre-temps).
+    Task<bool> AnnulerRefusAchat(string recompenseId, string achatId, TypeRecompense type, string enfantId);
+
     // Récompenses candidates à la baisse d'inactivité : Communes Disponible et Individuelles ayant au moins
     // une entrée Disponible, AVEC leurs achats (la date du dernier achat décide de l'inactivité).
     Task<List<Recompense>> ListerPourBaisse();

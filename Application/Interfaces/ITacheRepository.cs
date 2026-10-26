@@ -29,6 +29,10 @@ public interface ITacheRepository
     // (avec son EnfantId et son GainTotal), ou null si rien n'a été modifié.
     Task<Realisation?> TenterValider(string realisationId, int bonus);
 
+    // Compensation d'une validation dont le crédit a échoué : remet la réalisation (encore Validee)
+    // en DeclareeFaite, sans gain. Le parent pourra la valider à nouveau.
+    Task AnnulerValidation(string realisationId);
+
     // Diagnostic : statut actuel de la réalisation, ou null si elle n'existe pas.
     Task<StatutRealisation?> ObtenirStatutRealisation(string realisationId);
 

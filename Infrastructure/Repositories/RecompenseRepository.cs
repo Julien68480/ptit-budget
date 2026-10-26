@@ -217,6 +217,52 @@ public class RecompenseRepository : IRecompenseRepository
             : apres.ParEnfant?.Single(e => e.EnfantId == enfantId).Stock;
     }
 
+    public async Task<bool> AnnulerRefusAchat(string recompenseId, string achatId, TypeRecompense type, string enfantId)
+    {
+        // Miroir de TenterRefuserAchat. Condition : l'achat est ENCORE Refusee, et la récompense (ou l'entrée
+        // de l'acheteur) ENCORE Disponible avec du stock, c'est-à-dire telle que le refus l'a laissée.
+        // Si un autre enfant l'a achetée entre-temps, on ne touche à rien (false).
+        var filtreAchat = Builders<Recompense>.Filter.And(
+            Builders<Recompense>.Filter.Eq(r => r.Id, recompenseId),
+            Builders<Recompense>.Filter.ElemMatch(r => r.Achats,
+                a => a.Id == achatId && a.Statut == StatutAchat.Refusee));
+
+        var miseAJour = Builders<Recompense>.Update
+            .Set(r => r.Achats.FirstMatchingElement().Statut, StatutAchat.EnAttenteDeValidation)
+            .Set(r => r.UpdatedAt, DateTime.UtcNow);
+        var options = new UpdateOptions();
+        FilterDefinition<Recompense> filtre;
+
+        if (type == TypeRecompense.Commune)
+        {
+            filtre = Builders<Recompense>.Filter.And(filtreAchat,
+                Builders<Recompense>.Filter.Eq(r => r.Statut, StatutRecompense.Disponible),
+                Builders<Recompense>.Filter.Gt(r => r.Stock, 0));
+            miseAJour = miseAJour
+                .Inc(r => r.Stock, -1)
+                .Set(r => r.Statut, StatutRecompense.Verrouillee);
+        }
+        else
+        {
+            // Individuelle : l'entrée de l'acheteur doit être Disponible avec du stock ($elemMatch sur parEnfant),
+            // puis elle est modifiée via le filtre de tableau nommé « e » (comme le refus).
+            filtre = Builders<Recompense>.Filter.And(filtreAchat,
+                Builders<Recompense>.Filter.ElemMatch(r => r.ParEnfant,
+                    e => e.EnfantId == enfantId && e.Statut == StatutRecompense.Disponible && e.Stock > 0));
+            miseAJour = miseAJour
+                .Inc(r => r.ParEnfant!.AllMatchingElements("e").Stock, -1)
+                .Set(r => r.ParEnfant!.AllMatchingElements("e").Statut, StatutRecompense.Verrouillee);
+            options.ArrayFilters = new[]
+            {
+                new BsonDocumentArrayFilterDefinition<BsonDocument>(
+                    new BsonDocument("e.enfant_id", ObjectId.Parse(enfantId))),
+            };
+        }
+
+        var resultat = await _context.Recompenses.UpdateOneAsync(filtre, miseAJour, options);
+        return resultat.ModifiedCount == 1;
+    }
+
     public async Task<List<Recompense>> ListerPourBaisse()
     {
         var filtre = Builders<Recompense>.Filter.Or(
