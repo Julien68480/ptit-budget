@@ -11,11 +11,12 @@ type Props<T> = {
   actualiser: () => void;
   rendu: (element: T) => ReactElement;
   messageVide: string;
+  bandeau?: ReactElement;   // affiché en haut de la liste quand il n'y a pas d'erreur (ex. hors ligne)
 };
 
 // Liste commune aux écrans : roue au premier chargement, bandeau d'erreur, message si vide,
 // et « tirer vers le bas pour actualiser ».
-export function Liste<T extends { id: string }>({ donnees, erreur, chargement, actualiser, rendu, messageVide }: Props<T>) {
+export function Liste<T extends { id: string }>({ donnees, erreur, chargement, actualiser, rendu, messageVide, bandeau }: Props<T>) {
   if (chargement && donnees === null) {
     return <ActivityIndicator style={styles.roue} size="large" color={couleurs.primaire} />;
   }
@@ -27,7 +28,7 @@ export function Liste<T extends { id: string }>({ donnees, erreur, chargement, a
       renderItem={({ item }) => rendu(item)}
       contentContainerStyle={styles.contenu}
       refreshControl={<RefreshControl refreshing={chargement} onRefresh={actualiser} colors={[couleurs.primaire]} />}
-      ListHeaderComponent={erreur ? <MessageErreur message={erreur} /> : undefined}
+      ListHeaderComponent={erreur ? <MessageErreur message={erreur} /> : bandeau}
       ListEmptyComponent={
         erreur ? undefined : (
           <View style={styles.vide}>
