@@ -71,11 +71,37 @@ public class ServiceAchats
         }
 
         // 3. Remboursement du prix PAYÉ (figé à l'achat), pas du prix actuel
-        var solde = await _enfants.CrediterSolde(achat.EnfantId, achat.PrixPaye)
-            ?? throw new InvalidOperationException(
-                $"Achat {achatId} refusé, mais l'enfant {achat.EnfantId} est introuvable : remboursement impossible.");
+        int? solde;
+        try
+        {
+            solde = await _enfants.CrediterSolde(achat.EnfantId, achat.PrixPaye);
+        }
+        catch
+        {
+            // Panne pendant le remboursement : on annule le refus (achat de nouveau en attente) AVANT
+            // de laisser passer l'erreur (500), pour que le parent puisse refuser à nouveau et rembourser.
+            await AnnulerRefus(recompense, achat);
+            throw;
+        }
+        if (solde is null)
+        {
+            // Enfant introuvable (ou solde au maximum) : incohérence de données, erreur 500 visible.
+            await AnnulerRefus(recompense, achat);
+            throw new InvalidOperationException(
+                $"Achat {achatId} : remboursement impossible pour l'enfant {achat.EnfantId}, refus annulé.");
+        }
 
-        return ResultatRefusAchat.Reussite(achatId, solde, stockRestant.Value);
+        return ResultatRefusAchat.Reussite(achatId, solde.Value, stockRestant.Value);
+    }
+
+    // Compensation du refus. Si elle échoue aussi (la récompense a été rachetée entre-temps), l'achat reste
+    // refusé SANS remboursement : on le signale dans l'erreur (journal de l'API) pour un remboursement à la main.
+    private async Task AnnulerRefus(Recompense recompense, Achat achat)
+    {
+        if (!await _recompenses.AnnulerRefusAchat(recompense.Id, achat.Id, recompense.TypeRecompense, achat.EnfantId))
+            throw new InvalidOperationException(
+                $"Achat {achat.Id} refusé mais NON remboursé ({achat.PrixPaye} points à rendre à l'enfant {achat.EnfantId}) : " +
+                "remboursement et annulation du refus impossibles, à corriger à la main.");
     }
 
     private static int PrixActuelDeLAcheteur(Recompense recompense, string enfantId)

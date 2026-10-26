@@ -11,6 +11,7 @@ public interface IEnfantRepository
     // Débit atomique, seulement si solde >= montant ; renvoie le nouveau solde,
     // ou null si le solde est insuffisant (ou l'enfant inexistant) : dans ce cas, rien n'a été modifié.
     Task<int?> TenterDebiterSolde(string enfantId, int montant);
-    // Crédit atomique ($inc) ; renvoie le nouveau solde, ou null si l'enfant n'existe pas.
+    // Crédit atomique ($inc), seulement si le nouveau solde ne dépasse pas int.MaxValue ; renvoie le nouveau
+    // solde, ou null si l'enfant n'existe pas ou si le crédit ferait déborder le solde (rien n'est alors modifié).
     Task<int?> CrediterSolde(string enfantId, int montant);
 }
