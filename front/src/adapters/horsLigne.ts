@@ -31,6 +31,7 @@ export async function avecRepliHorsLigne<T>(
     if (!(e instanceof ErreurApi) || e.statut !== 0) throw e;
 
     const copie = await lireCopie();
+    if (__DEV__) console.log(`[hors ligne] serveur injoignable, copie locale ${copie ? 'trouvée' : 'ABSENTE'}`);
     if (copie === null) throw e;   // jamais rien chargé sur ce téléphone : rien à montrer
     return { liste: copie.liste, horsLigne: true, misAJourLe: copie.misAJourLe };
   }

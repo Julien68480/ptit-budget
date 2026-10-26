@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ErreurApi } from '../../adapters/api';
-import { chargerMesTaches, declarerTache } from '../../adapters/taches';
+import { mettreEnFileDeclaration } from '../../adapters/actionsLocales';
+import { chargerMesTaches } from '../../adapters/taches';
 import { Tache } from '../../domain/taches';
 import { BandeauHorsLigne } from '../../ui/BandeauHorsLigne';
 import { EnTete } from '../../ui/EnTete';
@@ -15,7 +15,8 @@ type Props = { utilisateurId: string; surDeconnexion: () => void };
 
 // Écran « Espace enfant » de la maquette : la liste des tâches de l'enfant connecté,
 // avec un bouton « Fait ! » sur chaque tâche disponible (déclaration, US1).
-// Hors ligne, la dernière copie enregistrée sur le téléphone, avec un bandeau.
+// Hors ligne : la dernière copie enregistrée sur le téléphone, et les déclarations restent
+// en file (« En attente d'envoi ») jusqu'au retour du serveur.
 export function MesTaches({ utilisateurId, surDeconnexion }: Props) {
   // useCallback : la même fonction tant que l'enfant ne change pas (sinon useChargement
   // verrait une nouvelle fonction à chaque affichage et rechargerait en boucle).
@@ -39,25 +40,36 @@ export function MesTaches({ utilisateurId, surDeconnexion }: Props) {
     );
   }
 
+  // Un seul chemin, en ligne comme hors ligne : la déclaration entre dans la file (avec sa clé),
+  // puis le rechargement vide la file avant de relire la liste. En ligne, elle part aussitôt ;
+  // hors ligne, elle reste « En attente d'envoi ».
   async function declarer(tache: Tache) {
     setTacheEnEnvoi(tache.id);
     setErreurAction(null);
     try {
-      await declarerTache(tache.id);
-      // Succès : on relit la liste, c'est l'API qui fait foi (compteur, passage en Verrouillee).
+      await mettreEnFileDeclaration(utilisateurId, tache);
       await actualiser();
-    } catch (e) {
-      // 409 / 422 / 404 : le message de l'API (ex. « Limite déjà atteinte »).
-      setErreurAction(e instanceof ErreurApi ? e.message : 'Erreur inattendue.');
+    } catch {
+      setErreurAction('La déclaration n\'a pas pu être enregistrée sur le téléphone.');
     } finally {
       setTacheEnEnvoi(null);
     }
   }
 
-  // En haut de la liste : l'erreur de la dernière déclaration, sinon le bandeau hors ligne.
-  const bandeau = erreurAction
-    ? <MessageErreur message={erreurAction} />
-    : donnees?.horsLigne ? <BandeauHorsLigne misAJourLe={donnees.misAJourLe} /> : undefined;
+  const enAttente = donnees?.enAttente ?? [];
+  // Nombre de déclarations en file par tâche (pour l'affichage et la limite hors ligne).
+  const enAttenteParTache = new Map<string, number>();
+  for (const a of enAttente) enAttenteParTache.set(a.tacheId, (enAttenteParTache.get(a.tacheId) ?? 0) + 1);
+
+  // En haut de la liste : erreurs et refus, puis l'état hors ligne, puis la file.
+  const messages = [erreurAction, ...(donnees?.refus ?? [])].filter((m): m is string => m !== null);
+  const bandeau = (
+    <View>
+      {messages.map((m) => <MessageErreur key={m} message={m} />)}
+      {donnees?.horsLigne && <BandeauHorsLigne misAJourLe={donnees.misAJourLe} />}
+      {enAttente.length > 0 && <BandeauEnAttente nombre={enAttente.length} />}
+    </View>
+  );
 
   return (
     <View style={styles.ecran}>
@@ -72,6 +84,7 @@ export function MesTaches({ utilisateurId, surDeconnexion }: Props) {
         rendu={(tache) => (
           <CarteTache
             tache={tache}
+            nombreEnAttente={enAttenteParTache.get(tache.id) ?? 0}
             enEnvoi={tacheEnEnvoi === tache.id}
             // Un seul envoi à la fois : tous les boutons sont bloqués pendant un envoi.
             bloque={tacheEnEnvoi !== null}
@@ -83,10 +96,27 @@ export function MesTaches({ utilisateurId, surDeconnexion }: Props) {
   );
 }
 
-type PropsCarte = { tache: Tache; enEnvoi: boolean; bloque: boolean; surFait: () => void };
+function BandeauEnAttente({ nombre }: { nombre: number }) {
+  return (
+    <View style={styles.bandeauAttente}>
+      <Ionicons name="time-outline" size={20} color={couleurs.primaire} />
+      <Text style={styles.texteAttente}>
+        {nombre === 1 ? '1 déclaration en attente d\'envoi' : `${nombre} déclarations en attente d'envoi`}.
+        Elle{nombre > 1 ? 's' : ''} partir{nombre > 1 ? 'ont' : 'a'} dès que le serveur répondra.
+      </Text>
+    </View>
+  );
+}
 
-function CarteTache({ tache, enEnvoi, bloque, surFait }: PropsCarte) {
+type PropsCarte = { tache: Tache; nombreEnAttente: number; enEnvoi: boolean; bloque: boolean; surFait: () => void };
+
+function CarteTache({ tache, nombreEnAttente, enEnvoi, bloque, surFait }: PropsCarte) {
   const disponible = tache.statut === 'Disponible';
+  // Hors ligne, le compteur du serveur ne bouge pas : on compte aussi les déclarations en file,
+  // pour ne pas en mettre en file une de trop (elle serait refusée à l'envoi).
+  const restantes = tache.executionMax - tache.executionFaite - nombreEnAttente;
+  const peutDeclarer = disponible && restantes > 0;
+
   return (
     <View style={[styles.carte, disponible ? styles.carteDisponible : styles.carteInactive]}>
       <View style={styles.textes}>
@@ -94,8 +124,13 @@ function CarteTache({ tache, enEnvoi, bloque, surFait }: PropsCarte) {
         <Text style={styles.detail}>
           {tache.typeTache === 'Commune' ? 'Commune' : 'Pour moi'} · {tache.executionFaite}/{tache.executionMax}
         </Text>
+        {nombreEnAttente > 0 && (
+          <Text style={styles.enAttente}>
+            ⏳ {nombreEnAttente === 1 ? 'En attente d\'envoi' : `${nombreEnAttente} en attente d'envoi`}
+          </Text>
+        )}
       </View>
-      {disponible ? (
+      {peutDeclarer ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Déclarer « ${tache.titre} » comme faite`}
@@ -112,9 +147,9 @@ function CarteTache({ tache, enEnvoi, bloque, surFait }: PropsCarte) {
             </>
           )}
         </Pressable>
-      ) : (
+      ) : !disponible ? (
         <Text style={styles.pastille}>{tache.statut === 'Verrouillee' ? 'Limite atteinte' : 'Indisponible'}</Text>
-      )}
+      ) : null}
     </View>
   );
 }
@@ -128,6 +163,7 @@ const styles = StyleSheet.create({
   titre: { fontSize: 16, fontWeight: '700', color: couleurs.texte },
   texteInactif: { color: couleurs.texteDiscret },
   detail: { fontSize: 13, color: couleurs.texteDiscret, marginTop: 4 },
+  enAttente: { fontSize: 13, fontWeight: '600', color: couleurs.primaire, marginTop: 4 },
   pastille: {
     fontSize: 12, fontWeight: '600', color: couleurs.texteDiscret, backgroundColor: couleurs.surface,
     paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, overflow: 'hidden',
@@ -139,4 +175,11 @@ const styles = StyleSheet.create({
   },
   boutonAttenue: { opacity: 0.6 },
   texteBouton: { color: couleurs.surface, fontSize: 14, fontWeight: '700' },
+  bandeauAttente: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    backgroundColor: couleurs.primaireClair, borderRadius: arrondi,
+    borderLeftWidth: 4, borderLeftColor: couleurs.primaire,
+    paddingVertical: 12, paddingHorizontal: 14, marginBottom: 20,
+  },
+  texteAttente: { flex: 1, color: couleurs.texte, fontSize: 14 },
 });

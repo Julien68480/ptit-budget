@@ -28,14 +28,14 @@ export function quandSessionExpiree(action: () => void) {
   surSessionExpiree = action;
 }
 
-type Options = { methode?: 'GET' | 'POST'; corps?: unknown };
+type Options = { methode?: 'GET' | 'POST'; corps?: unknown; entetes?: Record<string, string> };
 
 export async function appelerApi<T>(chemin: string, options: Options = {}): Promise<T> {
   if (!ADRESSE_API) {
     throw new ErreurApi(0, 'Adresse de l\'API absente : créer front/.env à partir de .env.example.');
   }
 
-  const entetes: Record<string, string> = { 'Content-Type': 'application/json' };
+  const entetes: Record<string, string> = { 'Content-Type': 'application/json', ...options.entetes };
   if (token) {
     entetes.Authorization = `Bearer ${token}`;
   }

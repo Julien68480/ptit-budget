@@ -40,6 +40,19 @@ const MIGRATIONS = [
      mis_a_jour_le    TEXT NOT NULL,
      PRIMARY KEY (utilisateur_id, id)
    );`,
+
+  // Version 3 : file des déclarations faites par l'enfant, envoyées dès que le serveur répond.
+  // « numero » (AUTOINCREMENT) donne l'ordre d'envoi ; la clé d'idempotence, unique, est envoyée
+  // à chaque essai dans l'en-tête Idempotency-Key : un renvoi ne compte jamais deux fois.
+  `CREATE TABLE actions_en_attente (
+     numero          INTEGER PRIMARY KEY AUTOINCREMENT,
+     utilisateur_id  TEXT NOT NULL,
+     type            TEXT NOT NULL,
+     tache_id        TEXT NOT NULL,
+     tache_titre     TEXT NOT NULL,
+     cle_idempotence TEXT NOT NULL UNIQUE,
+     cree_le         TEXT NOT NULL
+   );`,
 ];
 
 // Une seule ouverture pour toute l'app : la promesse est gardée, et tous les appels l'attendent.
