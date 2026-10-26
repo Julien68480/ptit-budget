@@ -104,6 +104,8 @@ public static class MongoMapping
             {
                 cm.AutoMap();
                 cm.MapMember(r => r.EnfantId).SetElementName("enfant_id").SetSerializer(referenceObjectId);
+                // Pas de champ du tout quand la déclaration n'a pas de clé (pas de « cleIdempotence: null »).
+                cm.MapMember(r => r.CleIdempotence).SetIgnoreIfNull(true);
             });
 
             // --- 4. Collection "recompenses" : Recompense + sous-documents EtatRecompenseEnfant et Achat ---

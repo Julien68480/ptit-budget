@@ -97,4 +97,39 @@ public class RecompenseTests
         // Assert
         Assert.Equal(10, resultat);
     }
+
+
+    // ==GRANDS MONTANTS (retour de l'encadrant du 26/10/2026)==
+    // Un int s'arrête à int.MaxValue (2 147 483 647) : au-delà, une addition « déborde » sans erreur
+    // et donne un nombre négatif. Le prix ne doit jamais déborder, quelle que soit la configuration.
+
+    [Fact]
+    public void HaussePrix_PrixProcheDuMaximumEntier_PlafonneSansDeborder()
+    {
+        // Arrange : prix_actuel + taux_augmentation dépasse int.MaxValue
+        int prixActuel = int.MaxValue - 1;
+        int tauxAugmentation = 1000;
+        int prixMax = int.MaxValue;
+
+        // Act
+        int resultat = ServicePrixRecompense.HaussePrix(prixActuel, tauxAugmentation, prixMax);
+
+        // Assert : plafonné à prix_max, jamais négatif
+        Assert.Equal(int.MaxValue, resultat);
+    }
+
+    [Fact]
+    public void BaissePrix_TauxGigantesque_AjusteAuPrixMinSansDeborder()
+    {
+        // Arrange : prix_actuel - taux_diminution descend sous int.MinValue
+        int prixActuel = -10;
+        int tauxDiminution = int.MaxValue;
+        int prixMin = 0;
+
+        // Act
+        int resultat = ServicePrixRecompense.BaissePrix(prixActuel, tauxDiminution, prixMin);
+
+        // Assert : ramené au plancher, jamais un grand nombre positif
+        Assert.Equal(0, resultat);
+    }
 }

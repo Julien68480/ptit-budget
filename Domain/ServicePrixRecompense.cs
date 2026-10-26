@@ -2,13 +2,17 @@
 
 public static class ServicePrixRecompense
 {
+    // Calcul en long (64 bits) : prixActuel + tauxAugmentation peut dépasser int.MaxValue
+    // et « déborder » en négatif ; en long, impossible avec deux int. Le résultat, plafonné
+    // à prixMax (un int), tient sans risque dans un int.
     public static int HaussePrix(int prixActuel, int tauxAugmentation, int prixMax)
     {
-        if (prixActuel + tauxAugmentation > prixMax)
+        long nouveauPrix = (long)prixActuel + tauxAugmentation;
+        if (nouveauPrix > prixMax)
         {
-            return prixMax;   
+            return prixMax;
         }
-        return prixActuel + tauxAugmentation;
+        return (int)nouveauPrix;
     }
 
     // Une récompense (ou l'entrée d'un enfant) est inactive si elle n'a jamais été achetée,
@@ -23,12 +27,14 @@ public static class ServicePrixRecompense
         return maintenant - dernierAchat.Value >= TimeSpan.FromDays(delaiInactiviteJours);
     }
 
+    // Même précaution que HaussePrix : la soustraction est faite en long.
     public static int BaissePrix(int prixActuel, int tauxDiminution, int prixMin)
     {
-        if(prixActuel - tauxDiminution < prixMin)
+        long nouveauPrix = (long)prixActuel - tauxDiminution;
+        if (nouveauPrix < prixMin)
         {
             return prixMin;
         }
-        return prixActuel - tauxDiminution;
+        return (int)nouveauPrix;
     }
 }

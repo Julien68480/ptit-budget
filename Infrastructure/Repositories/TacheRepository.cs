@@ -31,7 +31,7 @@ public class TacheRepository : ITacheRepository
             .ToListAsync();
     }
 
-    public async Task<Realisation?> TenterDeclarer(string tacheId, string enfantId)
+    public async Task<Realisation?> TenterDeclarer(string tacheId, string enfantId, string? cleIdempotence = null)
     {
         // Sous-document : son Id n'est pas généré par le driver, on le crée ici.
         var realisation = new Realisation
@@ -40,6 +40,7 @@ public class TacheRepository : ITacheRepository
             EnfantId = enfantId,
             DateDeclaration = DateTime.UtcNow,
             Statut = StatutRealisation.DeclareeFaite,
+            CleIdempotence = cleIdempotence,
         };
 
         // Étape 1, atomique : toutes les conditions sont testées et toutes les écritures
@@ -52,6 +53,16 @@ public class TacheRepository : ITacheRepository
                 Builders<Tache>.Filter.Eq(t => t.TypeTache, TypeTache.Commune),
                 Builders<Tache>.Filter.Eq(t => t.EnfantId, enfantId)),
             Builders<Tache>.Filter.Where(t => t.ExecutionFaite < t.ExecutionMax));
+
+        // Clé d'idempotence : la déclaration n'est enregistrée que si cet enfant n'a encore aucune
+        // réalisation avec cette clé. Dans le même filtre que le reste : deux envois simultanés de la
+        // même déclaration ne peuvent pas passer tous les deux.
+        if (cleIdempotence is not null)
+        {
+            filtre = Builders<Tache>.Filter.And(filtre,
+                Builders<Tache>.Filter.Not(Builders<Tache>.Filter.ElemMatch(t => t.Realisations,
+                    r => r.EnfantId == enfantId && r.CleIdempotence == cleIdempotence)));
+        }
 
         var miseAJour = Builders<Tache>.Update
             .Inc(t => t.ExecutionFaite, 1)
@@ -157,7 +168,9 @@ public class TacheRepository : ITacheRepository
             return null; // réalisation inexistante
         }
 
-        var gainTotal = tache.ValeurBase + bonus;
+        // checked : si valeur de base + bonus dépasse int.MaxValue (valeur de base mal configurée en base),
+        // OverflowException (→ 500) au lieu d'un gain négatif silencieux. Rien n'est encore écrit.
+        var gainTotal = checked(tache.ValeurBase + bonus);
 
         // Étape 2, atomique : seulement si la réalisation est ENCORE DeclareeFaite ($elemMatch :
         // les deux conditions sur le MÊME élément du tableau). C'est ce qui empêche le double crédit.
@@ -174,6 +187,32 @@ public class TacheRepository : ITacheRepository
             new FindOneAndUpdateOptions<Tache> { ReturnDocument = ReturnDocument.After });
 
         return tacheApres?.Realisations.First(r => r.Id == realisationId);
+    }
+
+    public async Task AnnulerValidation(string realisationId)
+    {
+        // Compensation : seulement si la réalisation est ENCORE Validee (rien d'autre ne peut la modifier :
+        // une réalisation validée n'est plus modifiable par l'API).
+        var filtre = Builders<Tache>.Filter.ElemMatch(t => t.Realisations,
+            r => r.Id == realisationId && r.Statut == StatutRealisation.Validee);
+
+        var miseAJour = Builders<Tache>.Update
+            .Set(t => t.Realisations.FirstMatchingElement().Statut, StatutRealisation.DeclareeFaite)
+            .Set(t => t.Realisations.FirstMatchingElement().GainTotal, null)
+            .Set(t => t.UpdatedAt, DateTime.UtcNow);
+
+        await _context.Taches.UpdateOneAsync(filtre, miseAJour);
+    }
+
+    public async Task<Realisation?> ObtenirRealisationParCle(string tacheId, string enfantId, string cleIdempotence)
+    {
+        var filtre = Builders<Tache>.Filter.And(
+            Builders<Tache>.Filter.Eq(t => t.Id, tacheId),
+            Builders<Tache>.Filter.ElemMatch(t => t.Realisations,
+                r => r.EnfantId == enfantId && r.CleIdempotence == cleIdempotence));
+
+        var tache = await _context.Taches.Find(filtre).FirstOrDefaultAsync();
+        return tache?.Realisations.First(r => r.EnfantId == enfantId && r.CleIdempotence == cleIdempotence);
     }
 
     public async Task<StatutRealisation?> ObtenirStatutRealisation(string realisationId)
