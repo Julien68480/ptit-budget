@@ -34,6 +34,12 @@
           }
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "aed4fb98-a025-4c5f-8e3e-089dac867ccf"
+      }
+    },
+    "owner": "julien_simon"
   }
 }
