@@ -45,8 +45,19 @@ public class ServiceRecompenses
         if (soldeApres is null)
             return ResultatAchat.Echec(ErreurAchat.SoldeInsuffisant);
 
-        // 3. Réservation atomique (stock - 1, verrou, achat au prix payé)
-        var reserve = await _recompenses.TenterReserver(recompenseId, vue.TypeRecompense, enfantId, vue.PrixActuel);
+        // 3. Réservation atomique (stock - 1, verrou, achat au prix payé).
+        // Panne pendant la réservation (base injoignable...) : on rembourse AVANT de laisser passer l'erreur (500),
+        // sinon l'enfant perdrait ses points sans rien avoir acheté.
+        AchatReserve? reserve;
+        try
+        {
+            reserve = await _recompenses.TenterReserver(recompenseId, vue.TypeRecompense, enfantId, vue.PrixActuel);
+        }
+        catch
+        {
+            await _enfants.CrediterSolde(enfantId, vue.PrixActuel);
+            throw;
+        }
         if (reserve is not null)
             return ResultatAchat.Reussite(reserve, soldeApres.Value);
 

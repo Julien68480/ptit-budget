@@ -37,7 +37,18 @@ public class ServiceRealisations
         }
 
         // 2. Crédit du solde, seulement si l'étape 1 a réussi : jamais de double crédit.
-        var solde = await _enfants.CrediterSolde(realisation.EnfantId, realisation.GainTotal!.Value);
+        // Panne pendant le crédit : on remet la réalisation en attente AVANT de laisser passer l'erreur (500),
+        // pour que le parent puisse la valider à nouveau (sinon : validée, mais jamais créditée).
+        int? solde;
+        try
+        {
+            solde = await _enfants.CrediterSolde(realisation.EnfantId, realisation.GainTotal!.Value);
+        }
+        catch
+        {
+            await _taches.AnnulerValidation(realisationId);
+            throw;
+        }
         if (solde is not null)
             return ResultatValidation.Reussite(realisation, solde.Value);
 
