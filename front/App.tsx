@@ -1,12 +1,14 @@
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { quandSessionExpiree } from './src/adapters/api';
 import { seDeconnecter } from './src/adapters/connexion';
 import { Session } from './src/domain/session';
 import { Connexion } from './src/ecrans/Connexion';
+import { MesTaches } from './src/ecrans/enfant/MesTaches';
+import { TachesAValider } from './src/ecrans/parent/TachesAValider';
 
-// Point d'entrée : pas de session → écran de connexion ; sinon les écrans du rôle (provisoires).
+// Point d'entrée : pas de session → écran de connexion ; sinon l'écran d'accueil du rôle
+// (rôle renvoyé par le login) : enfant → ses tâches, parent → tâches à valider.
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
 
@@ -20,23 +22,11 @@ export default function App() {
 
   return (
     <>
-      {session === null ? (
-        <Connexion surConnexion={setSession} />
-      ) : (
-        <View style={styles.conteneur}>
-          <Text style={styles.texte}>Connecté en tant que {session.role === 'Parent' ? 'parent' : 'enfant'}</Text>
-          <Pressable onPress={deconnexion}>
-            <Text style={styles.lien}>Se déconnecter</Text>
-          </Pressable>
-        </View>
-      )}
-      <StatusBar style="auto" />
+      {session === null && <Connexion surConnexion={setSession} />}
+      {session?.role === 'Enfant' && <MesTaches surDeconnexion={deconnexion} />}
+      {session?.role === 'Parent' && <TachesAValider surDeconnexion={deconnexion} />}
+      {/* texte de la barre d'état en blanc sur le bandeau violet, en sombre sur l'écran de connexion */}
+      <StatusBar style={session ? 'light' : 'dark'} />
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  conteneur: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
-  texte: { fontSize: 20, marginBottom: 16 },
-  lien: { color: '#2e7d32', fontSize: 16 },
-});
