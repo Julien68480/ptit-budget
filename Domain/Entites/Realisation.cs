@@ -18,4 +18,9 @@ public class Realisation
 
     // Snapshot figé à la validation (valeur de base + bonus parental éventuel).
     public int? GainTotal { get; set; }
+
+    // Clé d'idempotence envoyée par l'application (en-tête Idempotency-Key, décision du 26/10/2026) :
+    // une déclaration faite hors ligne puis renvoyée plusieurs fois ne crée qu'une seule réalisation.
+    // Absente (null) pour une déclaration envoyée sans clé.
+    public string? CleIdempotence { get; set; }
 }

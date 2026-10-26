@@ -22,12 +22,21 @@ public class ServiceTaches
         => _taches.ListerVisiblesSansHistorique(enfantId);
 
     // Déclaration d'une tâche par un enfant : tentative atomique, puis diagnostic en cas d'échec (page 6).
-    public async Task<ResultatDeclaration> Declarer(string tacheId, string enfantId)
+    public async Task<ResultatDeclaration> Declarer(string tacheId, string enfantId, string? cleIdempotence = null)
     {
         // 1. Tentative atomique
-        var realisation = await _taches.TenterDeclarer(tacheId, enfantId);
+        var realisation = await _taches.TenterDeclarer(tacheId, enfantId, cleIdempotence);
         if (realisation is not null)
             return ResultatDeclaration.Reussite(realisation);
+
+        // Déclaration renvoyée (même clé) : elle a déjà été prise en compte. On renvoie la réalisation
+        // existante, sans rien recompter, même si la tâche a depuis atteint sa limite.
+        if (cleIdempotence is not null)
+        {
+            var dejaEnregistree = await _taches.ObtenirRealisationParCle(tacheId, enfantId, cleIdempotence);
+            if (dejaEnregistree is not null)
+                return ResultatDeclaration.Reussite(dejaEnregistree);
+        }
 
         // 2. Échec : lecture de diagnostic pour en trouver la cause.
         // L'ordre compte : une tâche invisible pour l'enfant est « introuvable » avant tout le reste.
