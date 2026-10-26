@@ -29,15 +29,19 @@ public class TachesController : ControllerBase
     }
 
     [HttpPost("{id}/declarer")]
-    public async Task<IActionResult> Declarer(string id)
+    public async Task<IActionResult> Declarer(string id,
+        [FromHeader(Name = CleIdempotence.EnTete)] string? cleIdempotence)
     {
         // 1. Identité lue dans le token, puis format de l'id vérifié avant tout accès à la base (400, page 5)
         var enfantId = Appelant.Id(HttpContext);
         if (!Identifiant.EstValide(id))
             return Problem(statusCode: 400, title: "Identifiant de tâche invalide.");
+        // Clé facultative (déclarations mises en file hors ligne par l'application) : vérifiée si présente.
+        if (cleIdempotence is not null && !CleIdempotence.EstValide(cleIdempotence))
+            return Problem(statusCode: 400, title: "Clé d'idempotence invalide.");
 
         // 2. Le cas d'usage applique la règle métier
-        var resultat = await _service.Declarer(id, enfantId);
+        var resultat = await _service.Declarer(id, enfantId, cleIdempotence);
 
         // 3. Traduction du résultat métier en réponse HTTP (codes et messages de la page 5)
         if (resultat.Realisation is not null)
