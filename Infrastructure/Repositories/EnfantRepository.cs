@@ -49,7 +49,9 @@ public class EnfantRepository : IEnfantRepository
 
     public async Task<int?> CrediterSolde(string enfantId, int montant)
     {
-        var filtre = Builders<Enfant>.Filter.Where(e => e.Id == enfantId);
+        // Condition dans le filtre (comme le débit) : le solde ne dépasse jamais int.MaxValue. Sans elle,
+        // MongoDB passerait le champ en entier 64 bits, que l'API ne saurait plus relire dans un int.
+        var filtre = Builders<Enfant>.Filter.Where(e => e.Id == enfantId && e.Solde <= int.MaxValue - montant);
         var miseAJour = Builders<Enfant>.Update.Inc(e => e.Solde, montant);
 
         // $inc atomique + ReturnDocument.After : le nouveau solde, sans relire l'enfant.

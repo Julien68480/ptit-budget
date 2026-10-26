@@ -2,6 +2,7 @@
 using Api.Requetes;
 using Api.Validation;
 using Application.Taches;
+using Domain.Entites;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -35,6 +36,8 @@ public class RealisationsController : ControllerBase
         var bonus = requete?.Bonus ?? 0;   // body ou bonus absent = 0
         if (bonus < 0)
             return Problem(statusCode: 400, title: "Le bonus doit être un entier positif ou nul.");
+        if (bonus > Realisation.BonusMax)
+            return Problem(statusCode: 400, title: $"Le bonus ne peut pas dépasser {Realisation.BonusMax} points.");
 
         // 2. Le cas d'usage applique la règle métier (tâche d'abord, crédit ensuite)
         var resultat = await _service.Valider(id, bonus);
@@ -47,6 +50,7 @@ public class RealisationsController : ControllerBase
         {
             ErreurRealisation.RealisationIntrouvable => Problem(statusCode: 404, title: "Réalisation introuvable"),
             ErreurRealisation.DejaTraitee => Problem(statusCode: 409, title: "Réalisation déjà validée ou refusée"),
+            ErreurRealisation.SoldeMaximalAtteint => Problem(statusCode: 422, title: "Le solde de l'enfant dépasserait le maximum autorisé."),
             _ => throw new InvalidOperationException("Résultat de validation sans réalisation ni erreur."),
         };
     }

@@ -157,7 +157,9 @@ public class TacheRepository : ITacheRepository
             return null; // réalisation inexistante
         }
 
-        var gainTotal = tache.ValeurBase + bonus;
+        // checked : si valeur de base + bonus dépasse int.MaxValue (valeur de base mal configurée en base),
+        // OverflowException (→ 500) au lieu d'un gain négatif silencieux. Rien n'est encore écrit.
+        var gainTotal = checked(tache.ValeurBase + bonus);
 
         // Étape 2, atomique : seulement si la réalisation est ENCORE DeclareeFaite ($elemMatch :
         // les deux conditions sur le MÊME élément du tableau). C'est ce qui empêche le double crédit.
@@ -174,6 +176,21 @@ public class TacheRepository : ITacheRepository
             new FindOneAndUpdateOptions<Tache> { ReturnDocument = ReturnDocument.After });
 
         return tacheApres?.Realisations.First(r => r.Id == realisationId);
+    }
+
+    public async Task AnnulerValidation(string realisationId)
+    {
+        // Compensation : seulement si la réalisation est ENCORE Validee (rien d'autre ne peut la modifier :
+        // une réalisation validée n'est plus modifiable par l'API).
+        var filtre = Builders<Tache>.Filter.ElemMatch(t => t.Realisations,
+            r => r.Id == realisationId && r.Statut == StatutRealisation.Validee);
+
+        var miseAJour = Builders<Tache>.Update
+            .Set(t => t.Realisations.FirstMatchingElement().Statut, StatutRealisation.DeclareeFaite)
+            .Set(t => t.Realisations.FirstMatchingElement().GainTotal, null)
+            .Set(t => t.UpdatedAt, DateTime.UtcNow);
+
+        await _context.Taches.UpdateOneAsync(filtre, miseAJour);
     }
 
     public async Task<StatutRealisation?> ObtenirStatutRealisation(string realisationId)

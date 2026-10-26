@@ -6,4 +6,5 @@ public enum ErreurRealisation
 {
     RealisationIntrouvable,   // aucune tâche ne contient cette réalisation
     DejaTraitee,              // réalisation déjà Validee ou Refusee
+    SoldeMaximalAtteint,      // le crédit ferait dépasser int.MaxValue au solde (grands montants)
 }
